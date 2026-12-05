@@ -241,6 +241,19 @@
             border: 1px solid var(--stroke1); border-bottom-width: 2px; border-radius: 6px; padding: 3px 8px; background: var(--bg1);
         }
 
+        /* ===== Handheld ===== */
+        .handheld-shots { display: grid; grid-template-columns: 3fr 4fr; gap: 16px; align-items: start; }
+        @media (max-width: 720px) { .handheld-shots { grid-template-columns: 1fr; } }
+        .shot { margin: 0; border: 1px solid var(--stroke1); border-radius: 12px; overflow: hidden; background: var(--bg2); }
+        .shot img { display: block; width: 100%; height: auto; }
+        .shot figcaption {
+            padding: 10px 14px; border-top: 1px solid var(--stroke2);
+            font-family: 'DM Mono', monospace; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--fg4);
+        }
+        .handheld-body { margin-top: 36px; }
+        .handheld-cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+        #handheld .keys kbd { min-width: 96px; }
+
         /* ===== Download ===== */
         .download-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; align-items: stretch; }
         @media (max-width: 820px) { .download-grid { grid-template-columns: 1fr; } }
@@ -289,6 +302,7 @@
                     <a href="#features">Features</a>
                     <a href="#character">Character</a>
                     <a href="#live">Live</a>
+                    <a href="#handheld">Handheld</a>
                     <a href="#download">Download</a>
                     <a href="https://github.com/dferreiramarques/resona" target="_blank" rel="noopener">GitHub</a>
                 </div>
@@ -302,7 +316,7 @@
     <main id="top">
         <section class="hero">
             <div class="wrap">
-                <div class="eyebrow">Free &middot; Windows, macOS, Linux &amp; browser &middot; <span id="heroVersion">v1.0.0</span></div>
+                <div class="eyebrow">Free &middot; Windows, macOS, Linux, browser &amp; handhelds &middot; <span id="heroVersion">v1.0.0</span></div>
                 <h1>Turn the room into an <em>ambient</em> score.</h1>
                 <p class="hero-sub">
                     RESONA listens to the room, the audience and the musicians, and turns them into an
@@ -473,6 +487,63 @@
 
         <div class="wrap"><div class="divider"></div></div>
 
+        <section id="handheld">
+            <div class="wrap">
+                <div class="section-head">
+                    <div class="eyebrow">On a handheld</div>
+                    <h2>Play it in your hands, project it on the TV.</h2>
+                    <p>RESONA also runs on Linux gaming handhelds such as the Anbernic RG35XX H (muOS). Plug in HDMI and
+                    the synth stays on the handheld's screen while the TV shows only the lights &mdash; two different
+                    pictures at once, from a pocket-sized console.</p>
+                </div>
+                <div class="handheld-shots">
+                    <figure class="shot">
+                        <img src="handheld-synth.png" width="640" height="480" loading="lazy"
+                             alt="RESONA on the handheld's 640 by 480 screen: the map of nodes, with input, room, life, the two engines, voice, grain, space, echo, out and drift, and the selected node's two controls below">
+                        <figcaption>On the handheld &middot; 640&times;480</figcaption>
+                    </figure>
+                    <figure class="shot">
+                        <img src="handheld-tv.jpg" width="1280" height="720" loading="lazy"
+                             alt="What the TV shows at the same time: the constellation as soft coloured lights over a faint aurora, with no text">
+                        <figcaption>On the TV over HDMI &middot; at the same time</figcaption>
+                    </figure>
+                </div>
+                <div class="split handheld-body">
+                    <div>
+                        <h3>The same instrument, on a pad.</h3>
+                        <p>It listens to a USB microphone, or to a hum of its own when there is none, and answers with chords,
+                        arpeggios, grains, a vocoder and a long reverb. The sound comes out of the handheld; HDMI sound is a
+                        choice in the settings.</p>
+                        <ul class="checklist" style="margin-top:20px">
+                            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Synth on the handheld, only the lights on the TV (SETTINGS &rarr; screens, with muOS's HDMI mirror off)</li>
+                            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Eight snapshots of the whole sound, and updates from inside the app</li>
+                            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Aurora hue and colour strength, to match the room</li>
+                        </ul>
+                        <div class="handheld-cta">
+                            <a class="btn btn-primary" href="https://github.com/dferreiramarques/kerf/releases/tag/resona-muOS" target="_blank" rel="noopener">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16"/></svg>
+                                Download for muOS (PortMaster)
+                            </a>
+                        </div>
+                        <p class="note">Copy the <code class="inline">resona</code> folder to <code class="inline">ports</code> and
+                        <code class="inline">Resona.sh</code> to <code class="inline">ROMS/Ports</code>. Tested on an Anbernic RG35XX H
+                        with muOS 2606.0; other H700 handhelds should work but haven't been tried yet.</p>
+                    </div>
+                    <div class="keys" aria-label="Handheld controls">
+                        <div><kbd>D-pad</kbd><span>Pick a node</span></div>
+                        <div><kbd>Left stick</kbd><span>Play the node's two controls</span></div>
+                        <div><kbd>Right stick</kbd><span>Move the node on the map</span></div>
+                        <div><kbd>A</kbd><span>Input on or off, or the next engine</span></div>
+                        <div><kbd>Y</kbd><span>Arpeggio on or off</span></div>
+                        <div><kbd>Select</kbd><span>Map or settings</span></div>
+                        <div><kbd>Start</kbd><span>Menu: snapshots, help, check for updates</span></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="wrap"><div class="divider"></div></div>
+
         <section id="download">
             <div class="wrap">
                 <div class="section-head">
@@ -519,7 +590,8 @@
                 <p class="note">
                     The installers aren't code-signed yet. On Windows, SmartScreen may ask: choose <em>More info</em> &rarr; <em>Run anyway</em>.
                     On macOS, right-click the app and choose <em>Open</em> the first time. All releases are on
-                    <a href="https://github.com/dferreiramarques/resona/releases" target="_blank" rel="noopener">GitHub</a>.
+                    <a href="https://github.com/dferreiramarques/resona/releases" target="_blank" rel="noopener">GitHub</a>;
+                    the handheld version is <a href="#handheld">above</a>.
                 </p>
             </div>
         </section>
