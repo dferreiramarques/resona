@@ -202,7 +202,7 @@
         .world .mono { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 500; }
         .world h3 { margin-top: 6px; font-size: 1.05rem; font-weight: 700; }
         .world p { margin-top: 6px; color: var(--fg3); font-size: .88rem; }
-        .world:nth-child(2), .world:nth-child(4) { text-align: right; }
+        .w-fm, .w-noise { text-align: right; }
         .w-pcm .mono { color: #e0614a; } .w-fm .mono { color: var(--accent); } .w-grain .mono { color: #9a6bff; } .w-noise .mono { color: #5d93c9; }
         .worlds-center {
             position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -212,9 +212,9 @@
         }
         @media (max-width: 560px) {
             .world { min-height: 0; padding: 20px 16px 22px; }
-            .world:nth-child(2), .world:nth-child(4) { text-align: left; }
-            .worlds-center { position: static; transform: none; width: auto; height: auto; border-radius: 0; box-shadow: none; border: none; grid-column: 1 / -1; padding: 12px; order: 3; }
-            .world:nth-child(3) { order: 4; } .world:nth-child(4) { order: 5; }
+            .w-fm, .w-noise { text-align: left; }
+            .worlds-center { position: static; transform: none; width: auto; height: auto; border-radius: 0; box-shadow: none; border: none; grid-column: 1 / -1; padding: 12px; order: 1; }
+            .w-grain, .w-noise { order: 2; }
         }
 
         /* ===== Signal path ===== */
