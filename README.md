@@ -13,6 +13,10 @@ Abre o `resona.html` num browser recente (HTTPS ou localhost) e carrega em **lig
 - **Projeção**: **P** (ou ⛶) esconde a interface e põe a constelação em ecrã inteiro. **R** faz a constelação rodar devagar (também no projetor); outra vez **R** abranda até parar, e **Shift+R** volta devagar à posição original. **projetor** abre uma segunda janela, sincronizada em tempo real, para arrastar para o ecrã do projetor.
 - **⚙**: escala, tónica, vozes, engines A/B e modo de saída (colunas com anti-eco, ou auscultadores/PA isolado).
 - **Arpejo** (no ⚙): ligado/desligado (tecla **A**), densidade (o mesmo que o ↕ do nó vida) e volume. A densidade reage à sala: em silêncio quase não toca, quando alguém toca abre. As teclas por grau da escala contam a partir da fundamental do acorde que está a soar (1-3-5 = tríade), por isso o arpejo acompanha as mudanças de acorde; escolhe também 1–3 oitavas e o padrão (sobe, desce, sobe e desce, aleatório).
+- **Acordes** (no ⚙): *vaguear* é o comportamento de sempre (o acorde muda sozinho, puxado pelo que o mic ouve); *fixo na tónica* segura o acorde nos graus marcados (só I = uma nota que nunca muda; I + III + V = tríade), e o arpejo toca esses mesmos graus.
+- **Tempo** (no ⚙): *livre* ou 40–240 BPM. Com tempo, A e B pulsam numa grelha comum de semicolcheias (a distância vida↔A/B diz quantas esperam), o eco segue o tempo e, a vaguear, o acorde muda a cada 1/2/4/8/16 compassos, sempre na barra.
+- **Ganho de entrada** (no ⚙): −12 a +30 dB em todas as entradas, antes de tudo o resto (útil para mics USB fracos).
+- **Snapshots** (no ⚙): oito memórias do som inteiro (parâmetros e posição dos nós). Toca num número para recuperar, **guardar…** e depois um número para guardar; no teclado **1–8** recupera e **Shift+1–8** guarda.
 
 O áudio é processado no próprio browser: nada é gravado nem enviado para servidores.
 

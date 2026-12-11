@@ -79,6 +79,7 @@
   .list .empty{color:var(--txt-dim);border-style:dashed}
   .ghost{width:100%;margin-top:10px}
   .arpkeys{display:flex;gap:6px;margin-bottom:10px}
+  .arpkeys[hidden]{display:none}
   .arprow{display:flex;align-items:center;gap:10px;margin-bottom:10px}
   .arprow .tog{flex:0 0 auto;font:500 10px var(--mono);letter-spacing:1px;text-transform:uppercase;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#0a1113;color:var(--txt-dim);cursor:pointer}
   .arprow .tog.on{border-color:var(--cyan);color:var(--cyan)}
@@ -91,6 +92,13 @@
   .arpkeys button span{font-size:10px;letter-spacing:1px}
   .arpkeys button.on{background:rgba(63,223,208,.14);border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 14px rgba(63,223,208,.25)}
   .arpkeys button.root b::after{content:'';display:block;width:4px;height:4px;border-radius:50%;background:currentColor;margin:3px auto 0}
+  .arprow .rng output{color:var(--txt)}
+  .snaps{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:8px}
+  .snaps button{min-width:0;height:38px;font:500 12px var(--mono);border-radius:8px;border:1px solid var(--line);background:#0a1113;color:var(--txt-dim);cursor:pointer;
+    transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
+  .snaps button.full{color:var(--txt);border-color:var(--cyan-dim)}
+  .snaps button.cur{background:rgba(63,223,208,.14);border-color:var(--cyan);color:var(--cyan)}
+  .snaps.saving button{border-style:dashed;border-color:var(--amber);color:var(--amber)}
   .help{font-size:11px;line-height:1.6;color:var(--txt-dim);margin:14px 0 0}
   .upd{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--txt)}
   .upd span{flex:1;min-width:0}
@@ -145,13 +153,35 @@
     <label>engine B
       <select id="engB"><option value="pad">pad escuro</option><option value="vocoder">vocoder</option><option value="water">gotas de água</option><option value="noise">ruído</option></select></label>
   </div>
-  <div class="sub-h">arpejo · graus a partir do acorde</div>
+  <div class="sub-h">harmonia e tempo</div>
+  <div class="fields">
+    <label>acordes
+      <select id="chordMode"><option value="wander">vaguear</option><option value="fixed">fixo na tónica</option></select></label>
+    <label>acorde a cada
+      <select id="chordBars"><option value="1">1 compasso</option><option value="2">2 compassos</option><option value="4">4 compassos</option><option value="8">8 compassos</option><option value="16">16 compassos</option></select></label>
+  </div>
+  <div id="fixSec" hidden>
+    <div class="sub-h">graus do acorde fixo · a partir da tónica</div>
+    <div class="arpkeys" id="fixKeys"></div>
+  </div>
+  <div class="arprow" style="margin-top:12px">
+    <button class="tog" id="tempoOn" title="tempo livre ou em BPM"></button>
+    <label class="rng"><span>tempo · <output id="bpmOut"></output></span><input type="range" id="bpm" min="40" max="240" step="1"></label>
+  </div>
+  <div class="arprow">
+    <label class="rng"><span>ganho de entrada · <output id="inGainOut"></output></span><input type="range" id="inGain" min="-12" max="30" step="1"></label>
+  </div>
+  <div class="sub-h">snapshots · o som inteiro</div>
+  <div class="snaps" id="snaps"></div>
+  <div class="arprow"><button class="tog" id="snapSave" title="guardar o som atual num snapshot">guardar…</button><span class="help" id="snapHelp" style="margin:0">toca num número para recuperar</span></div>
+  <div class="sub-h" id="arpHead">arpejo · graus a partir do acorde</div>
   <div class="arprow">
     <button class="tog" id="arpOn" title="ligar/desligar o arpejo (tecla A)"></button>
     <label class="rng">densidade <input type="range" id="arpDens" min="0" max="1" step="0.01"></label>
     <label class="rng">volume <input type="range" id="arpVol" min="0" max="1" step="0.01"></label>
   </div>
   <div class="arpkeys" id="arpKeys"></div>
+  <p class="help" id="arpFixNote" hidden style="margin:0 0 10px">no acorde fixo, o arpejo toca os graus do acorde.</p>
   <div class="fields">
     <label>oitavas
       <select id="arpOct"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
@@ -165,7 +195,7 @@
     <div class="sub-h">versão</div>
     <div class="upd"><span id="updText">—</span><button class="ghost" id="updBtn">procurar atualização</button></div>
   </div>
-  <p class="help"><b>à volta do nó</b>: arrasta para mexer em dois parâmetros (↔ X, ↕ Y) · <b>centro</b>: arrasta para mover o nó — <b>a distância é tempo</b>: vida↔A/B dá o ritmo de cada engine, entrada↔sala quanto essa entrada é ouvida, grão↔sala a memória dos grãos, espaço↔saída o pré-delay, voz↔sala a articulação; a posição horizontal de A/B é o pan · <b>deriva</b>: o nó fica onde o pões e o canto mais próximo define o carácter (pcm, fm, grão, ruído; ao centro limpo); no círculo, a direção do ponto é a direção da deriva e a distância ao centro a velocidade — uma luz sai do nó até à borda e volta, levando o som consigo · <b>duplo toque</b> no centro de uma entrada liga/desliga · vários dedos ao mesmo tempo · <b>Espaço</b> mostra/esconde a barra · <b>R</b> roda a constelação devagar (Shift+R volta à posição original) · <b>A</b> liga/desliga o arpejo (densidade também no ↕ da vida) · <b>P</b> modo projeção · <b>F</b> ecrã inteiro</p>
+  <p class="help"><b>à volta do nó</b>: arrasta para mexer em dois parâmetros (↔ X, ↕ Y) · <b>centro</b>: arrasta para mover o nó — <b>a distância é tempo</b>: vida↔A/B dá o ritmo de cada engine, entrada↔sala quanto essa entrada é ouvida, grão↔sala a memória dos grãos, espaço↔saída o pré-delay, voz↔sala a articulação; a posição horizontal de A/B é o pan · <b>deriva</b>: o nó fica onde o pões e o canto mais próximo define o carácter (pcm, fm, grão, ruído; ao centro limpo); no círculo, a direção do ponto é a direção da deriva e a distância ao centro a velocidade — uma luz sai do nó até à borda e volta, levando o som consigo · <b>duplo toque</b> no centro de uma entrada liga/desliga · vários dedos ao mesmo tempo · <b>Espaço</b> mostra/esconde a barra · <b>R</b> roda a constelação devagar (Shift+R volta à posição original) · <b>A</b> liga/desliga o arpejo (densidade também no ↕ da vida) · <b>P</b> modo projeção · <b>F</b> ecrã inteiro · <b>1–8</b> recupera um snapshot (Shift+1–8 guarda) · <b>acordes fixo</b>: o acorde fica na tónica com os graus marcados (só I = uma nota que nunca muda) · <b>tempo</b> em BPM: A e B pulsam numa grelha comum de semicolcheias (a distância à vida diz quantas esperam), o eco segue o tempo e o acorde muda na barra de compasso</p>
 </div>
 
 <div class="sheet" id="picker" hidden>
@@ -215,15 +245,30 @@ const store={
 const P_DEFAULT={drywet:1,volume:0.8,lvlA:0.85,lvlB:0.55,brightA:0.5,brightB:0.5,react:0.55,drone:0.7,
   move:0.15,speed:0.4,envsens:0.6,dvx:0.5,dvy:0.5,snap:0.8,texture:0.3,size:0.25,reverb:0.55,chorus:0.35,delay:0.3,dtime:0.37,
   scale:'minor',root:2,voicing:'fifth',out:'speakers',engA:'pad',engB:'water',
-  arpDeg:[true,false,true,false,true,false,false],arpOct:2,arpPat:'updown',arpOn:true,arpVol:0.5};
+  arpDeg:[true,false,true,false,true,false,false],arpOct:2,arpPat:'updown',arpOn:true,arpVol:0.5,
+  chordMode:'wander',fixDeg:[true,false,true,false,true,false,false],   // 'fixed': the chord holds these scale degrees on the tonic
+  tempo:false,bpm:100,chordBars:4,                                       // tempo on: shared grid of sixteenths, chords on the bar line
+  inGain:0};                                                             // input gain (dB), on every input before everything else
 const P=Object.assign({},P_DEFAULT);
 (()=>{ const s=store.get('p',{}); for(const k in P_DEFAULT) if(s[k]!=null && typeof s[k]===typeof P_DEFAULT[k]) P[k]=s[k];
   if(!Array.isArray(P.arpDeg)||P.arpDeg.length!==7) P.arpDeg=P_DEFAULT.arpDeg.slice();
+  if(!Array.isArray(P.fixDeg)||P.fixDeg.length!==7) P.fixDeg=P_DEFAULT.fixDeg.slice();
+  clampP();
   if(store.get('pver',1)<2){ P.move=P_DEFAULT.move; store.set('pver',2); } })();
+function clampP(){
+  if(P.chordMode!=='fixed') P.chordMode='wander';
+  P.bpm=Math.max(40,Math.min(240,Math.round(P.bpm)||100));
+  if(![1,2,4,8,16].includes(P.chordBars)) P.chordBars=4;
+  P.inGain=Math.max(-12,Math.min(30,Math.round(P.inGain)||0));
+}
 const sizeSec=v=>0.03+v*0.27;
 const DELAY_STEPS=[1,2,3,4,6,8];
 const delaySteps=v=>DELAY_STEPS[Math.min(DELAY_STEPS.length-1,Math.floor(v*DELAY_STEPS.length))];
-const beatUnit=()=>0.25-0.21*P.speed;                 // rhythmic grid unit (s): 250 ms slow .. 40 ms fast
+// rhythmic grid unit (s): free = 250 ms slow .. 40 ms fast (vida's speed); with a tempo = one sixteenth note
+const beatUnit=()=>P.tempo?15/P.bpm:0.25-0.21*P.speed;
+let gridT0=0;                                          // origin of the sixteenth grid (bar lines are counted from here)
+function barLine(now,n){ const bar=16*beatUnit(); return gridT0+(Math.floor((now-gridT0)/bar+1e-6)+n)*bar; }
+const dbGain=db=>Math.pow(10,db/20);
 
 /* Space = time. Node positions drive parameters (D), recomputed every frame:
    - vida → A/B distance: beat interval of each engine (in grid steps → polyrhythm)
@@ -390,10 +435,11 @@ async function startEngine(){
   anaBus.connect(worklet);
   pcHist.fill(0); rawLevel=roomEnv=0; noiseFloor=0.002; lastPitchTime=-99;
   setEngine('A',P.engA); setEngine('B',P.engB);
-  chordDeg=0; applyChord(0.02); chordStart=ctx.currentTime; nextChordAt=ctx.currentTime+chordPeriod();
+  gridT0=ctx.currentTime+0.05;
+  chordDeg=0; applyChord(0.02); chordStart=ctx.currentTime; nextChordAt=nextChordTime(ctx.currentTime);
   applyAll(true); applyDerived(true);
   running=true; engineReady=true;
-  beat.A.next=beat.B.next=0; beat.A.last=beat.B.last=null;
+  beat.A.next=beat.B.next=0; beat.A.last=beat.B.last=null; beat.A.key=beat.B.key=null;
   const my=++gen;
   scheduler(my); lifeStep(my); beatLoop(my);
 }
@@ -456,7 +502,7 @@ function disconnectInput(inp){
 function removeInput(inp){ disconnectInput(inp); const i=inputs.indexOf(inp); if(i>=0) inputs.splice(i,1); delete layout[inp.id]; saveSoon(); renderInList(); }
 function applyInput(inp){
   if(!inp.a||!ctx) return; const t=ctx.currentTime;
-  inp.a.gain.gain.setTargetAtTime(Math.pow(inp.gy*2,2),t,0.03);           // 0 .. x4 (+12 dB), centre = 0 dB
+  inp.a.gain.gain.setTargetAtTime(Math.pow(inp.gy*2,2)*dbGain(P.inGain),t,0.03);   // node: 0 .. x4 (+12 dB), centre = 0 dB; times the input gain
   if(inp.a.pan) inp.a.pan.pan.setTargetAtTime((inp.gx*2-1)*0.9,t,0.03);
 }
 async function reopenMics(){ for(const inp of inputs) if(inp.kind==='mic'&&inp.a){ disconnectInput(inp); await connectInput(inp); } }
@@ -526,13 +572,20 @@ function chooseDegree(){
   let x=Math.random()*tot; for(let d=0;d<L;d++){ x-=w[d]; if(x<=0) return d; } return 0;
 }
 function chordPeriod(){ return (18-13*P.speed)*(0.75+Math.random()*0.5); }   // ~18 s slow .. ~5 s fast
+// wander: free = a few seconds from vida's speed; with a tempo = every chordBars bars, on the bar line
+function nextChordTime(now){ return P.tempo?barLine(now,P.chordBars):now+chordPeriod(); }
+// fixed chord: the ticked scale degrees counted from the tonic (I alone = one note that never changes)
+function fixedDegrees(){ const L=SCALES[P.scale].length, s=[]; for(let k=0;k<L;k++) if(P.fixDeg[k]) s.push(k); if(!s.length) s.push(0); return s; }
+// re-anchor the grid and the chord clock (tempo, bars or mode changed, snapshot recalled)
+function retime(){ if(!ctx) return; const now=ctx.currentTime; gridT0=now+0.05; for(const k in beat) beat[k].key=null; chordStart=now; nextChordAt=nextChordTime(now); }
 // Arpeggio = the selected scale degrees counted from the current chord root (1 = root),
 // over 1..3 octaves above the pad. Follows every chord change.
 function arpDegreeSemis(k){ const c=chordShape(chordDeg); return c.r+scaleNote(chordDeg+k)-scaleNote(chordDeg); }
 function buildArp(){
   const L=SCALES[P.scale].length, base=48+P.root, sel=[];
-  for(let k=0;k<L;k++) if(P.arpDeg[k]) sel.push(arpDegreeSemis(k));
-  if(!sel.length) sel.push(arpDegreeSemis(0));
+  if(P.chordMode==='fixed') fixedDegrees().forEach(k=>sel.push(scaleNote(k)));   // fixed: the arpeggio plays the chord's degrees
+  else { for(let k=0;k<L;k++) if(P.arpDeg[k]) sel.push(arpDegreeSemis(k));
+    if(!sel.length) sel.push(arpDegreeSemis(0)); }
   arpTones=[]; for(let o=0;o<P.arpOct;o++) sel.forEach(x=>arpTones.push(base+x+12+12*o));
   arpTones.sort((a,b)=>a-b);
   for(const k in beat) beat[k].idx=Math.min(beat[k].idx,arpTones.length-1);
@@ -540,12 +593,21 @@ function buildArp(){
 }
 function applyChord(glide){
   const L=SCALES[P.scale].length; if(chordDeg>=L) chordDeg=0;
-  const c=chordShape(chordDeg), base=48+P.root;
-  chordRoot=base+c.r;
-  chordNotes=voicingOf(c).map(x=>base+x);
-  buildArp();
-  const third=c.t-c.r, fifth=c.f-c.r, rn=ROMAN[chordDeg]||String(chordDeg+1);
-  chordLabel=(third===3?rn.toLowerCase():rn)+(fifth===6?'°':(fifth===8?'+':''));
+  const base=48+P.root;
+  if(P.chordMode==='fixed'){
+    chordDeg=0; const sel=fixedDegrees(), semis=sel.map(scaleNote);
+    chordRoot=base+semis[0];
+    chordNotes=semis.map(x=>base+x);                    // the pads play exactly these degrees
+    buildArp();
+    chordLabel=sel.map(k=>ROMAN[k]||String(k+1)).join('·');
+  } else {
+    const c=chordShape(chordDeg);
+    chordRoot=base+c.r;
+    chordNotes=voicingOf(c).map(x=>base+x);
+    buildArp();
+    const third=c.t-c.r, fifth=c.f-c.r, rn=ROMAN[chordDeg]||String(chordDeg+1);
+    chordLabel=(third===3?rn.toLowerCase():rn)+(fifth===6?'°':(fifth===8?'+':''));
+  }
   activeEngines().forEach(e=>e.update(chordNotes,chordRoot,glide));
   if(ctx&&charOut) updateCharacterPitch(glide);
 }
@@ -608,7 +670,7 @@ function buildGraph(){
     const lfo=ctx.createOscillator(); lfo.frequency.value=rate; const lg=ctx.createGain(); lg.gain.value=depth; lfo.connect(lg); lg.connect(dl.delayTime); lfo.start();
     const wet=ctx.createGain(); wet.gain.value=0.5; wetPre.connect(dl); dl.connect(wet); wet.connect(chorusOut); dl._lfoGain=lg; chorusVoices.push(dl);
   });
-  delayNode=ctx.createDelay(2.0); delayNode.delayTime.value=D.delay;
+  delayNode=ctx.createDelay(4.0); delayNode.delayTime.value=D.delay;
   fbGain=ctx.createGain(); fbGain.gain.value=0.4; fbTone=ctx.createBiquadFilter(); fbTone.type='lowpass'; fbTone.frequency.value=2600;
   delayNode.connect(fbTone); fbTone.connect(fbGain); fbGain.connect(delayNode);
   delayWet=ctx.createGain(); chorusOut.connect(delayNode); delayNode.connect(delayWet);
@@ -789,19 +851,21 @@ function spawnDrop(eng,midi,when,vel){
 /* ---------------- life: held chords + arpeggio ---------------- */
 function lifeStep(my){
   if(!running||my!==gen) return;
-  const now=ctx.currentTime;
-  // room insists on a note outside the current chord -> move sooner
-  if(P.snap>0.3 && now-chordStart>3 && now-lastPitchTime<1){
+  const now=ctx.currentTime, wander=P.chordMode!=='fixed';  // fixed: the chord only changes with root, scale or degrees
+  // room insists on a note outside the current chord -> move sooner (with a tempo: on the next bar line)
+  if(wander && P.snap>0.3 && now-chordStart>3 && now-lastPitchTime<1){
     let pc=0; for(let i=1;i<12;i++) if(pcHist[i]>pcHist[pc]) pc=i;
-    if(pcHist[pc]>3 && !chordPcs(chordDeg).includes(pc)) nextChordAt=now;
+    if(pcHist[pc]>3 && !chordPcs(chordDeg).includes(pc)) nextChordAt=Math.min(nextChordAt,P.tempo?barLine(now,1):now);
   }
-  if(now>=nextChordAt){
+  if(wander && now>=nextChordAt-0.004){
+    const at=Math.max(now,nextChordAt);
     chordDeg=chooseDegree(); applyChord(0.9);
-    chordStart=now; nextChordAt=now+chordPeriod();
+    chordStart=now; nextChordAt=nextChordTime(at);
     pushEvent({t:'chord'}); actBump('sala');
   }
   applyDerived(false);                          // also here: keeps audio right when the window is hidden
-  setTimeout(()=>lifeStep(my), 250);
+  const wait=wander?Math.max(0.005,Math.min(0.25,nextChordAt-ctx.currentTime)):0.25;   // wake on the bar line
+  setTimeout(()=>lifeStep(my), wait*1000);
 }
 
 /* Beats: each engine has its own pulse, whose interval is the vida→engine distance
@@ -813,6 +877,14 @@ function beatLoop(my){
   const now=ctx.currentTime;
   for(const e of activeEngines()){
     const b=beat[e.which], iv=e.which==='A'?D.beatA:D.beatB;
+    if(P.tempo){
+      // shared grid of sixteenths: each engine plays on the ticks that are multiples of its step count
+      const u=beatUnit(), st=e.which==='A'?D.stepsA:D.stepsB, key=u+'|'+st;
+      if(b.key!==key||b.next<now){ b.key=key; const k=Math.ceil(Math.ceil((now+0.03-gridT0)/u)/st)*st; b.next=gridT0+k*u; }
+      while(b.next<now+0.12){ fireBeat(e,b,b.next,iv); b.last=b.next; b.next+=st*u; }
+      continue;
+    }
+    b.key=null;
     if(b.next<now) b.next=now+0.05;
     if(b.last!=null&&b.next>b.last+iv) b.next=Math.max(now+0.02,b.last+iv);   // interval just got shorter
     while(b.next<now+0.12){ fireBeat(e,b,b.next,iv); b.last=b.next; b.next+=iv; }
@@ -892,7 +964,7 @@ function computeDerived(){
   const unit=beatUnit(), steps=d=>Math.max(1,Math.min(16,Math.round(d*12)));
   D.stepsA=steps(ndist('vida','A')); D.stepsB=steps(ndist('vida','B'));
   D.beatA=D.stepsA*unit; D.beatB=D.stepsB*unit;
-  D.delay=Math.min(1.9,delaySteps(P.dtime)*unit);
+  D.delay=Math.min(3.9,delaySteps(P.dtime)*unit);       // follows the tempo when there is one
   inputs.forEach(i=>D.send[i.id]=Math.max(0,Math.min(1,1.4-ndist(i.id,'sala')*1.6)));
   D.grainBack=Math.min(4.6,0.12+ndist('grao','sala')*4);
   D.predelay=Math.min(0.3,ndist('espaco','saida')*0.3);
@@ -943,7 +1015,7 @@ function pnode(id,label,kx,ky,xl,yl,fx,fy,pos){
 const ms=s=>Math.round(s*1000)+' ms';
 const CORE_NODES=[
   pnode('sala','sala','snap','envsens','seguir','respirar',null,null,()=>'centro da escuta'),
-  pnode('vida','vida','speed','move','velocidade','arpejo',v=>['lento','médio','rápido','veloz'][Math.min(3,Math.floor(v*4))],null,()=>'pulso '+ms(beatUnit())),
+  pnode('vida','vida','speed','move','velocidade','arpejo',v=>['lento','médio','rápido','veloz'][Math.min(3,Math.floor(v*4))],null,()=>P.tempo?P.bpm+' bpm · 1/16 '+ms(beatUnit()):'pulso '+ms(beatUnit())),
   pnode('A',()=>'A · '+ENG_NAMES[P.engA],'brightA','lvlA','brilho','nível',null,null,()=>D.stepsA+' pulsos · '+ms(D.beatA)),
   pnode('B',()=>'B · '+ENG_NAMES[P.engB],'brightB','lvlB','brilho','nível',null,null,()=>D.stepsB+' pulsos · '+ms(D.beatB)),
   pnode('voz','voz','react','drone','vocoder','drone',null,null,()=>'articulação '+pct((D.vocLP-5)/40)),
@@ -1302,7 +1374,8 @@ function initMain(){
     if(bc&&(frameN++%2===0)) bc.postMessage(Object.assign(S,{events:evRemote.splice(0)}));
     if(running){ const pc=((chordRoot%12)+12)%12, follows=P.snap>0.05&&ctx&&(ctx.currentTime-lastPitchTime)<3;
       $('chordName').textContent=NOTES[pc];
-      $('chordSub').textContent='grau '+chordLabel+' · '+NOTES[P.root]+' '+SCALE_NAMES[P.scale]+' · '+(follows?'segue a sala':'vida própria')+' · A '+ms(D.beatA)+' · B '+ms(D.beatB); }
+      const fixed=P.chordMode==='fixed';
+      $('chordSub').textContent=(fixed?'fixo '+chordLabel:'grau '+chordLabel)+' · '+NOTES[P.root]+' '+SCALE_NAMES[P.scale]+(fixed?'':' · '+(follows?'segue a sala':'vida própria'))+(P.tempo?' · '+P.bpm+' bpm':'')+' · A '+ms(D.beatA)+' · B '+ms(D.beatB); }
   }
 
   /* ---- pointer interaction: ring = XY pad, centre = move node; multi-touch ---- */
@@ -1384,16 +1457,21 @@ function initMain(){
       tog.addEventListener('click',()=>toggleInput(inp.id));
       li.querySelector('.rm').addEventListener('click',()=>removeInput(inp)); ul.appendChild(li); });
   };
-  [['scale',v=>v],['root',v=>NOTES.indexOf(v)],['voicing',v=>v],['out',v=>v],['engA',v=>v],['engB',v=>v]].forEach(([id,tx])=>{
-    const el=$(id); el.value=id==='root'?NOTES[P.root]:P[id];
+  const SELECTS=['scale','root','voicing','out','engA','engB','chordMode','chordBars'];
+  function syncSelects(){ SELECTS.forEach(id=>{ $(id).value=id==='root'?NOTES[P.root]:String(P[id]); }); }
+  SELECTS.forEach(id=>{
+    const el=$(id), tx=id==='root'?(v=>NOTES.indexOf(v)):(id==='chordBars'?(v=>+v):(v=>v));
     el.addEventListener('change',async()=>{
       P[id]=tx(el.value); saveSoon();
+      if(id==="chordMode"||id==="scale"||id==="root") syncHarmonyUI();
       if(!engineReady) return;
       if(id==='engA'||id==='engB'){ setEngine(id==='engA'?'A':'B',P[id]); applyAll(); }
       else if(id==='out'){ await reopenMics(); }
-      else { if(id==='scale') chordDeg=0; applyChord(0.6); chordStart=ctx.currentTime; nextChordAt=ctx.currentTime+chordPeriod(); pushEvent({t:'chord'}); }
+      else if(id==='chordBars'){ if(P.tempo) nextChordAt=nextChordTime(ctx.currentTime); }
+      else { if(id==='scale'||id==='chordMode') chordDeg=0; applyChord(0.6); chordStart=ctx.currentTime; nextChordAt=nextChordTime(ctx.currentTime); pushEvent({t:'chord'}); }
     });
   });
+  syncSelects();
   $('resetLayout').addEventListener('click',()=>{ layout={}; saveSoon(); });
 
   /* ---- desktop app only: check for a new version on request (never automatic) ---- */
@@ -1441,6 +1519,82 @@ function initMain(){
     }
   }
   window.onChordUI=()=>{ if(!sheet.hidden) renderArpKeys(); };
+
+  /* ---- fixed chord: one key per scale degree, counted from the tonic ---- */
+  const fixKeys=$('fixKeys');
+  function renderFixKeys(){
+    const L=SCALES[P.scale].length; fixKeys.innerHTML='';
+    for(let k=0;k<L;k++){
+      const b=document.createElement('button'); b.className=(P.fixDeg[k]?'on':'')+(k===0?' root':'');
+      const pc=(P.root+scaleNote(k))%12;
+      b.innerHTML=`<b>${ROMAN[k]||k+1}</b><span>${NOTES[pc]}</span>`;
+      b.title='grau '+(ROMAN[k]||k+1)+' da escala ('+NOTES[pc]+')';
+      b.setAttribute('aria-pressed',String(!!P.fixDeg[k]));
+      b.addEventListener('click',()=>{ P.fixDeg[k]=!P.fixDeg[k]; if(!P.fixDeg.slice(0,L).some(Boolean)) P.fixDeg[0]=true;
+        saveSoon(); renderFixKeys(); if(engineReady){ applyChord(0.6); pushEvent({t:'chord'}); } });
+      fixKeys.appendChild(b);
+    }
+  }
+  function syncHarmonyUI(){
+    const fixed=P.chordMode==='fixed';
+    $('fixSec').hidden=!fixed; $('arpKeys').hidden=fixed; $('arpFixNote').hidden=!fixed;
+    $('arpHead').textContent=fixed?'arpejo · graus do acorde fixo':'arpejo · graus a partir do acorde';
+    renderFixKeys(); renderArpKeys();
+  }
+
+  /* ---- tempo (free or BPM) and input gain ---- */
+  const tempoBtn=$('tempoOn'), bpmEl=$('bpm'), inGainEl=$('inGain');
+  function syncTempoUI(){
+    tempoBtn.textContent=P.tempo?'bpm':'livre'; tempoBtn.classList.toggle('on',P.tempo); tempoBtn.setAttribute('aria-pressed',String(P.tempo));
+    bpmEl.value=P.bpm; bpmEl.disabled=!P.tempo; $('bpmOut').textContent=P.tempo?P.bpm+' bpm':'livre (velocidade da vida)';
+    $('chordBars').disabled=!P.tempo;
+    inGainEl.value=P.inGain; $('inGainOut').textContent=(P.inGain>0?'+':'')+P.inGain+' dB';
+  }
+  tempoBtn.addEventListener('click',()=>{ P.tempo=!P.tempo; saveSoon(); retime(); syncTempoUI(); say(P.tempo?'tempo '+P.bpm+' bpm':'tempo livre'); });
+  bpmEl.addEventListener('input',()=>{ P.bpm=+bpmEl.value; saveSoon(); retime(); syncTempoUI(); });
+  inGainEl.addEventListener('input',()=>{ P.inGain=+inGainEl.value; inputs.forEach(applyInput); saveSoon(); syncTempoUI(); });
+
+  /* ---- snapshots: eight slots of the whole sound (parameters + constellation) ---- */
+  const SNAP_N=8, snapsEl=$('snaps'), snapSaveBtn=$('snapSave');
+  let snaps=store.get('snaps',[]); if(!Array.isArray(snaps)) snaps=[]; snaps.length=SNAP_N;
+  let snapCur=store.get('snapCur',-1), saving=false;
+  function markSnap(i){ if(snapCur===i) return; snapCur=i; store.set('snapCur',i); renderSnaps(); }
+  function renderSnaps(){
+    snapsEl.innerHTML=''; snapsEl.classList.toggle('saving',saving);
+    for(let i=0;i<SNAP_N;i++){
+      const b=document.createElement('button'); b.textContent=String(i+1);
+      b.className=(snaps[i]?'full':'')+(i===snapCur&&!saving?' cur':'');
+      b.title=saving?'guardar aqui':(snaps[i]?'recuperar o snapshot '+(i+1):'vazio');
+      b.addEventListener('click',()=>{ if(saving){ saveSnap(i); setSaving(false); } else recallSnap(i); });
+      snapsEl.appendChild(b);
+    }
+  }
+  function setSaving(on){ saving=on; snapSaveBtn.classList.toggle('on',on); snapSaveBtn.textContent=on?'cancelar':'guardar…';
+    $('snapHelp').textContent=on?'escolhe onde guardar':'toca num número para recuperar'; renderSnaps(); }
+  snapSaveBtn.addEventListener('click',()=>setSaving(!saving));
+  function saveSnap(i){
+    const p={}; for(const k in P_DEFAULT) if(k!=='out') p[k]=Array.isArray(P[k])?P[k].slice():P[k];
+    const lay={}; ['l','p'].forEach(o=>{ lay[o]=JSON.parse(JSON.stringify(o===orient()?layout:store.get('layout.'+o,{}))); });
+    snaps[i]={p,layout:lay}; store.set('snaps',snaps); snapCur=-1; markSnap(i); say('snapshot '+(i+1)+' guardado');
+  }
+  function recallSnap(i){
+    const S=snaps[i]; if(!S){ say('o snapshot '+(i+1)+' está vazio · guardar… para o preencher'); return; }
+    const was={engA:P.engA,engB:P.engB};
+    for(const k in S.p) if(k!=='out'&&k in P_DEFAULT&&typeof S.p[k]===typeof P_DEFAULT[k]) P[k]=Array.isArray(S.p[k])?S.p[k].slice():S.p[k];
+    if(!Array.isArray(P.arpDeg)||P.arpDeg.length!==7) P.arpDeg=P_DEFAULT.arpDeg.slice();
+    if(!Array.isArray(P.fixDeg)||P.fixDeg.length!==7) P.fixDeg=P_DEFAULT.fixDeg.slice();
+    clampP();
+    if(S.layout){ ['l','p'].forEach(o=>store.set('layout.'+o,S.layout[o]||{})); layout=JSON.parse(JSON.stringify(S.layout[orient()]||{})); }
+    if(engineReady){
+      if(P.engA!==was.engA) setEngine('A',P.engA);
+      if(P.engB!==was.engB) setEngine('B',P.engB);
+      chordDeg=0; applyChord(0.6); retime(); applyAll(); inputs.forEach(applyInput); pushEvent({t:'chord'});
+    } else buildArp();
+    syncAllUI(); saveSoon(); markSnap(i); say('snapshot '+(i+1));
+  }
+  window.recallSnap=recallSnap; window.saveSnap=saveSnap;
+  function syncAllUI(){ syncSelects(); syncHarmonyUI(); syncTempoUI(); syncArpCtl(); }
+  syncTempoUI(); renderSnaps();
   $('arpOct').value=String(P.arpOct);
   $('arpOct').addEventListener('change',e=>{ P.arpOct=+e.target.value; saveSoon(); buildArp(); });
   $('arpPat').value=P.arpPat;
@@ -1455,8 +1609,7 @@ function initMain(){
   $('setBtn').addEventListener('click',syncArpCtl); syncArpCtl();
   window.setArpOn=setArpOn;
   $('setBtn').addEventListener('click',()=>renderArpKeys());
-  $('scale').addEventListener('change',()=>{ buildArp(); renderArpKeys(); });
-  renderArpKeys();
+  syncHarmonyUI();
 
   /* ---- add input: pick a device (USB mics, interfaces) or a file ---- */
   $('addBtn').addEventListener('click',async()=>{
@@ -1513,7 +1666,9 @@ function initMain(){
     if(e.key==='R'&&e.shiftKey){ rot.on=false; rot.homing=true; say('constelação a voltar à posição original'); }
     else if(e.key==='r'||e.key==='R'){ rot.on=!rot.on; rot.homing=false; say(rot.on?'constelação a rodar (R para parar · Shift+R volta ao início)':'rotação a parar'); }
     if(e.key==='f'||e.key==='F'){ if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(()=>{}); }
-    if(e.key==='Escape'){ sheet.hidden=picker.hidden=true; } });
+    const dg=/^Digit([1-8])$/.exec(e.code);
+    if(dg){ const i=+dg[1]-1; if(e.shiftKey) saveSnap(i); else recallSnap(i); }
+    if(e.key==='Escape'){ sheet.hidden=picker.hidden=true; if(saving) setSaving(false); } });
   $('projBtn').addEventListener('click',()=>{
     if(!bc){ say('este browser não suporta a janela de projetor',true); return; }
     window.open(location.pathname+'?projetor','resona_projetor','popup=yes,width=1280,height=720');
