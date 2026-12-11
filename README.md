@@ -39,6 +39,10 @@ A versão desktop é uma app Electron que carrega os ficheiros por um protocolo 
 
 Os instaladores não estão assinados: no Windows aparece o aviso do SmartScreen (*Mais informações → Executar mesmo assim*); no macOS abre-se com clique direito → *Abrir*.
 
+## Privacy
+
+Nothing you create is sent to a server: your data stays in your browser. Privacy policy: <https://dferreiramarques.github.io/resona/privacy.html>
+
 ## Licença
 
 MIT — ver [LICENSE](LICENSE).
