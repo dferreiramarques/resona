@@ -191,6 +191,11 @@
   <div class="sub-h">entradas</div>
   <ul class="list" id="inList"></ul>
   <button class="ghost" id="resetLayout">repor constelação</button>
+  <div id="offSec" hidden>
+    <div class="sub-h">usar sem internet</div>
+    <p class="help" style="margin:0 0 8px">guarda o Resona num só ficheiro (.html): abre com duplo clique no Chrome ou Edge, sem internet nem servidor. Ou instala-o como app do browser.</p>
+    <div class="upd" style="justify-content:flex-start;gap:8px"><button class="ghost" id="offBtn">descarregar versão offline</button><button class="ghost" id="offInstall" hidden>instalar app</button></div>
+  </div>
   <div id="updSec" hidden>
     <div class="sub-h">versão</div>
     <div class="upd"><span id="updText">—</span><button class="ghost" id="updBtn">procurar atualização</button></div>
@@ -1478,6 +1483,16 @@ function initMain(){
   syncSelects();
   $('resetLayout').addEventListener('click',()=>{ layout={}; saveSoon(); });
 
+  /* ---- browser only: an offline copy in one file, and the browser's own install ---- */
+  if(!window.resonaDesktop&&/^https?:$/.test(location.protocol)&&!IS_PROJ){
+    $('offSec').hidden=false;
+    $('offBtn').addEventListener('click',e=>window.ResonaOffline&&ResonaOffline.download(e.currentTarget));
+    let deferred=null; const inst=$('offInstall');
+    addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferred=e; inst.hidden=false; });
+    inst.addEventListener('click',async()=>{ if(!deferred) return; deferred.prompt(); await deferred.userChoice; deferred=null; inst.hidden=true; });
+    addEventListener('appinstalled',()=>{ inst.hidden=true; say('Resona instalado: abre-o pelo menu de apps, também sem internet'); });
+  }
+
   /* ---- desktop app only: check for a new version on request (never automatic) ---- */
   const RD=window.resonaDesktop;
   if(RD){
@@ -1687,5 +1702,6 @@ if('serviceWorker' in navigator){ addEventListener('load',()=>navigator.serviceW
 </script>
 <script src="schillinger.js"></script>
 <script src="resposta.js"></script>
+<script src="offline.js"></script>
 </body>
 </html>

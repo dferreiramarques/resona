@@ -29,6 +29,10 @@ O site é estático e corre em qualquer alojamento com HTTPS (o microfone exige 
 
 A partir desse endereço, o Chrome/Edge oferece **Instalar app**: fica numa janela própria e funciona offline.
 
+## Versão offline num só ficheiro
+
+No ⚙ → **usar sem internet** → **descarregar versão offline** (ou o link na página de produto), o browser junta o `resona.html`, os scripts e as fontes num único `resona-offline.html`. Abre com duplo clique no Chrome ou no Edge, sem internet, sem servidor e sem instalar nada; o microfone funciona a partir do ficheiro. As definições e a amostra ficam guardadas por browser, à parte das do site. O mesmo sítio mostra **instalar app** quando o browser deixa instalar o Resona como app.
+
 ## Programa para instalar (Windows, macOS, Linux)
 
 A versão desktop é uma app Electron que carrega os ficheiros por um protocolo interno (`resona://`): não abre servidor nem localhost.

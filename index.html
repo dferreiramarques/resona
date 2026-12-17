@@ -581,6 +581,7 @@
                             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Open <a href="resona.html"><code class="inline">resona.html</code></a> and allow the microphone</li>
                             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Use your browser's "Install app" to keep it in its own window</li>
                             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Works offline after the first load</li>
+                            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Or <a href="#" id="dlOffline">download it as one offline file</a> (.html): double-click to open in Chrome or Edge, no internet, no install</li>
                         </ul>
                         <a class="btn btn-ghost" href="resona.html" style="align-self:flex-start;margin-top:4px">
                             Open RESONA in your browser
@@ -744,5 +745,9 @@
             reduce ? frame(60000) : requestAnimationFrame(frame);
         })();
     </script>
+<script src="offline.js"></script>
+<script>
+  document.getElementById('dlOffline').addEventListener('click', e => { e.preventDefault(); if (window.ResonaOffline) ResonaOffline.download(); });
+</script>
 </body>
 </html>

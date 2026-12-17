@@ -30,6 +30,7 @@
       "capture-worklet.js",
       "schillinger.js",
       "resposta.js",
+      "offline.js",
       "manifest.json",
       "sw.js",
       "icon-192.png",
