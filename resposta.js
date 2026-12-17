@@ -183,8 +183,8 @@
 
   /* ---------- the answer's voice: its own bus into the effects, before the reverb ---------- */
   function ensureBus(){
-    if(respBus&&respBus.context===ctx) { respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); return; }
-    respBus=ctx.createGain(); respBus.gain.value=R.vol*0.5; respBus.connect(wetPre);
+    if(respBus&&respBus.context===ctx) { respBus.gain.setTargetAtTime(R.vol*1.4,ctx.currentTime,0.05); return; }
+    respBus=ctx.createGain(); respBus.gain.value=R.vol*1.4; respBus.connect(wetPre);
   }
   /* ---------- a sampled note: hold Ctrl, play one note, let go ---------- */
   let sample=null, sampling=null, ctrlTimer=0;
@@ -246,7 +246,7 @@
   }
   // the answer's notes played with the sample, re-pitched; long notes loop its middle
   function samplePlay(events,when,u,breezy){
-    const dest=(typeof gA!=='undefined'&&gA)?gA:respBus, b=sample.buf, peak=0.55*R.vol;
+    const dest=(typeof gA!=='undefined'&&gA)?gA:respBus, b=sample.buf, peak=1.5*R.vol;
     for(const e of events){
       const t=when+e.start*u, d=Math.max(0.08,e.dur*u), midi=e.note+12*R.octave;
       const src=ctx.createBufferSource(), g=ctx.createGain();
@@ -272,7 +272,7 @@
     for(const [type,det,lvl,mul] of [['sawtooth',-8,0.3,1],['sawtooth',8,0.3,1],['sine',0,0.45,0.5]]){
       const o=ctx.createOscillator(), og=ctx.createGain(); o.type=type; o.detune.value=det; o.f=mul; og.gain.value=lvl; o.connect(og); og.connect(lp); oscs.push(o);
     }
-    const peak=0.32*R.vol, end=when+events.reduce((s,e)=>Math.max(s,e.start+e.dur),0)*u;
+    const peak=0.95*R.vol, end=when+events.reduce((s,e)=>Math.max(s,e.start+e.dur),0)*u;
     g.gain.setValueAtTime(0.0001,when); g.gain.linearRampToValueAtTime(peak*0.6,when+Math.min(0.8,(end-when)*0.3));
     events.forEach((e,i)=>{
       const t=when+e.start*u, f=mtof(e.note+12*R.octave), d=e.dur*u, glide=Math.min(0.4,Math.max(0.08,d*0.35));
@@ -344,7 +344,7 @@
     const wrap=document.createElement('div');
     wrap.innerHTML=`<div class="sub-h">pergunta e resposta · Schillinger</div>
       <div class="arprow"><button class="tog" id="respOn" title="AltGr passa a ouvir e responder (o pedal também)"></button>
-        <label class="rng"><span>volume da resposta</span><input type="range" id="respVol" min="0" max="1" step="0.01"></label></div>
+        <label class="rng"><span>volume da resposta</span><input type="range" id="respVol" min="0" max="1.5" step="0.01"></label></div>
       <div class="fields">
         <label>ouvir<select id="respIn">${Object.entries(INPUTS).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('')}</select></label>
         <label>resposta<select id="respMode">${Object.entries(MODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
@@ -365,7 +365,7 @@
       if(R.on&&R.input==='midi') initMidi(); say(R.on?'pergunta e resposta ligado · AltGr começa a ouvir':'pergunta e resposta desligado'); });
     const bindSel=(id,key,num)=>$(id).addEventListener('change',e=>{ R[key]=num?+e.target.value:e.target.value; saveR(); if(key==='input'&&R.input==='midi') initMidi(); showStatus(); });
     bindSel('respIn','input'); bindSel('respMode','mode'); bindSel('respLen','length',true); bindSel('respChain','chain',true); bindSel('respVoice','voice'); bindSel('respContour','contour'); bindSel('respOct','octave',true);
-    $('respVol').addEventListener('input',e=>{ R.vol=+e.target.value; saveR(); if(respBus&&ctx) respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); });
+    $('respVol').addEventListener('input',e=>{ R.vol=+e.target.value; saveR(); if(respBus&&ctx) respBus.gain.setTargetAtTime(R.vol*1.4,ctx.currentTime,0.05); });
     $('respSampleClear').addEventListener('click',clearSample);
     sync(); syncSampleInfo();
   }
