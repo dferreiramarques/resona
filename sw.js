@@ -1,4 +1,4 @@
-const CACHE = 'resona-v13';
+const CACHE = 'resona-v14';
 const ASSETS = [
   './',
   './index.html',

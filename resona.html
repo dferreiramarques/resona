@@ -1660,10 +1660,10 @@ function initMain(){
   drawerBtn.addEventListener('click',()=>{ setDrawer(body.classList.contains('collapsed')); drawerBtn.blur(); });
   // Space toggles the drawer (also when a button has focus, instead of re-clicking it)
   const isFormKey=e=>e.ctrlKey||e.metaKey||e.altKey||/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName);
-  // with pergunta e resposta on, Space (or a pedal that sends it) listens and answers instead
-  addEventListener('keydown',e=>{ if(e.code==='Space'&&!isFormKey(e)){ e.preventDefault(); if(e.repeat) return;
-    if(window.Resposta&&Resposta.active()&&!IS_PROJ){ Resposta.toggle(); return; }
-    setDrawer(body.classList.contains('collapsed')); } });
+  addEventListener('keydown',e=>{ if(e.code==='Space'&&!isFormKey(e)){ e.preventDefault(); if(!e.repeat) setDrawer(body.classList.contains('collapsed')); } });
+  // pergunta e resposta: AltGr (or a pedal that sends it) listens and answers
+  addEventListener('keydown',e=>{ if((e.code==='AltRight'||e.key==='AltGraph')&&window.Resposta&&Resposta.active()&&!IS_PROJ){
+    e.preventDefault(); if(!e.repeat) Resposta.toggle(); } });
   addEventListener('keyup',e=>{ if(e.code==='Space'&&e.target.tagName==='BUTTON') e.preventDefault(); });
   addEventListener('keydown',e=>{ if(isFormKey(e)||e.repeat) return;      // never steal Ctrl/Cmd shortcuts or typing
     if(e.key==='p'||e.key==='P') setProj(!body.classList.contains('proj'));

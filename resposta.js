@@ -1,5 +1,5 @@
 /* RESONA · pergunta e resposta
-   Espaço (ou um pedal) começa a ouvir; Espaço outra vez para e o Resona responde à frase
+   AltGr (ou um pedal) começa a ouvir; AltGr outra vez para e o Resona responde à frase
    com os procedimentos de Joseph Schillinger (schillinger.js): inversão, retrógrado,
    intervalos multiplicados, ritmos de interferência, sempre a acabar na tónica.
    Entradas: voz / instrumento agudo, baixo, teclado MIDI. Tudo corre no browser. */
@@ -215,11 +215,11 @@
     if(state==='listening'){
       pill.classList.add('listen');
       const k=take?take.notes.length:0;
-      pill.innerHTML=`<span class="dot"></span>a ouvir · ${INPUTS[R.input].label} · ${k} nota${k===1?'':'s'} — Espaço responde`;
+      pill.innerHTML=`<span class="dot"></span>a ouvir · ${INPUTS[R.input].label} · ${k} nota${k===1?'':'s'} — AltGr responde`;
     } else if(state==='answering'&&lastAnswer){
       pill.classList.add('answer');
       pill.textContent=`resposta · ${lastAnswer.log.map(pt).join(' · ')} · ${lastAnswer.notes.map(nn).join(' ')}`;
-    } else pill.textContent='pergunta e resposta · Espaço começa a ouvir';
+    } else pill.textContent='pergunta e resposta · AltGr começa a ouvir';
   }
 
   /* ---------- settings ---------- */
@@ -228,7 +228,7 @@
     const anchor=[...sheet.querySelectorAll('.sub-h')].find(h=>/snapshots/i.test(h.textContent));
     const wrap=document.createElement('div');
     wrap.innerHTML=`<div class="sub-h">pergunta e resposta · Schillinger</div>
-      <div class="arprow"><button class="tog" id="respOn" title="Espaço passa a ouvir e responder (o pedal também)"></button>
+      <div class="arprow"><button class="tog" id="respOn" title="AltGr passa a ouvir e responder (o pedal também)"></button>
         <label class="rng"><span>volume da resposta</span><input type="range" id="respVol" min="0" max="1" step="0.01"></label></div>
       <div class="fields">
         <label>ouvir<select id="respIn">${Object.entries(INPUTS).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('')}</select></label>
@@ -238,14 +238,14 @@
         <label>voz<select id="respVoice"><option value="corda">corda</option><option value="sopro">sopro</option><option value="gotas">gotas</option></select></label>
         <label>oitava<select id="respOct"><option value="-1">−1</option><option value="0">0</option><option value="1">+1</option><option value="2">+2</option></select></label>
       </div>
-      <p class="help" style="margin:0 0 6px"><b>Espaço</b> começa a ouvir; <b>Espaço</b> outra vez para e o Resona responde na escala e tónica de cima (com tempo, na barra seguinte). Um pedal que envie Espaço (ESP32 como teclado Bluetooth) ou CC64 por MIDI faz o mesmo. Com isto ligado, o botão ␣ continua a mostrar/esconder a barra.</p>`;
+      <p class="help" style="margin:0 0 6px"><b>AltGr</b> começa a ouvir; <b>AltGr</b> outra vez para e o Resona responde na escala e tónica de cima (com tempo, na barra seguinte). Um pedal que envie AltGr (ESP32 como teclado Bluetooth, tecla Alt direita) ou CC64 por MIDI faz o mesmo.</p>`;
     if(anchor) sheet.insertBefore(wrap,anchor); else sheet.appendChild(wrap);
     const on=$('respOn');
     const sync=()=>{ on.textContent=R.on?'ligado':'desligado'; on.classList.toggle('on',R.on); on.setAttribute('aria-pressed',String(R.on));
       $('respIn').value=R.input; $('respMode').value=R.mode; $('respLen').value=String(R.length); $('respChain').value=String(R.chain);
       $('respVoice').value=R.voice; $('respOct').value=String(R.octave); $('respVol').value=R.vol; };
     on.addEventListener('click',()=>{ R.on=!R.on; if(!R.on&&state==='listening'){ take=null; state='idle'; } saveR(); sync(); showStatus();
-      if(R.on&&R.input==='midi') initMidi(); say(R.on?'pergunta e resposta ligado · Espaço começa a ouvir':'pergunta e resposta desligado'); });
+      if(R.on&&R.input==='midi') initMidi(); say(R.on?'pergunta e resposta ligado · AltGr começa a ouvir':'pergunta e resposta desligado'); });
     const bindSel=(id,key,num)=>$(id).addEventListener('change',e=>{ R[key]=num?+e.target.value:e.target.value; saveR(); if(key==='input'&&R.input==='midi') initMidi(); showStatus(); });
     bindSel('respIn','input'); bindSel('respMode','mode'); bindSel('respLen','length',true); bindSel('respChain','chain',true); bindSel('respVoice','voice'); bindSel('respOct','octave',true);
     $('respVol').addEventListener('input',e=>{ R.vol=+e.target.value; saveR(); if(respBus&&ctx) respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); });
