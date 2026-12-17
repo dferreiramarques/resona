@@ -9,8 +9,9 @@
   const $=id=>document.getElementById(id);
   const say=(t,err)=>{ if(window.resonaSay) window.resonaSay(t,err); };
 
-  const R_DEFAULT={on:false,input:'voice',mode:'auto',length:1,chain:1,voice:'corda',vol:0.7,octave:0};
-  const R=Object.assign({},R_DEFAULT,store.get('resp',{}));
+  const R_DEFAULT={on:false,input:'voice',mode:'auto',length:1,chain:1,voice:'resona',contour:'brisa',vol:0.7,octave:0,v:2};
+  const saved=store.get('resp',{}), R=Object.assign({},R_DEFAULT,saved);
+  if(saved.voice&&saved.v!==2){ R.voice='resona'; R.contour='brisa'; R.v=2; store.set('resp',R); }   // new default: the Resona's own sound, as a breeze
   const saveR=()=>store.set('resp',R);
 
   const INPUTS={voice:{label:'voz / agudo',lo:80,hi:1200,win:2048,dec:2,clar:0.8},
@@ -139,10 +140,18 @@
     const res=S.respond(phrase,{mode:R.mode,seed:seed++,length:R.length});
     if(!res){ state='idle'; showStatus(); return; }
     ensureBus();
-    const u=phrase.unit, n=SCALES[P.scale].length;
-    for(const e of res.events){
+    const breezy=R.contour==='brisa';
+    if(breezy){
+      // a breeze: half the distance from the tonic, so the line rises and falls gently
+      const ax=res.events.length?res.events[res.events.length-1].step:0;
+      for(const e of res.events){ e.step=Math.round(ax+(e.step-ax)*0.5); e.note=S.toMidi(e.step,phrase.scale,phrase.rootNote); }
+      res.log.push('contorno estreito');
+    }
+    const u=phrase.unit*(breezy?1.5:1);                                 // and slower than the call
+    if(R.voice==='resona') breeze(res.events,when,u);
+    else for(const e of res.events){
       const midi=e.note+12*R.octave;
-      voice(midi,when+e.start*u,Math.max(0.08,e.dur*u*0.92),(e.vel||100)/127);
+      voice(midi,when+e.start*u,Math.max(0.08,e.dur*u*(breezy?1.1:0.92)),(e.vel||100)/127);
     }
     const len=res.events.reduce((s,e)=>Math.max(s,e.start+e.dur),0)*u;
     playingUntil=when+len; state='answering';
@@ -172,6 +181,30 @@
   function ensureBus(){
     if(respBus&&respBus.context===ctx) { respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); return; }
     respBus=ctx.createGain(); respBus.gain.value=R.vol*0.5; respBus.connect(wetPre);
+  }
+  /* the Resona's own sound: one drone voice like the pad, gliding from note to note,
+     sent into engine A's path so it goes through the character, chorus, echo and reverb */
+  function breeze(events,when,u){
+    if(!events.length) return;
+    const dest=(typeof gA!=='undefined'&&gA)?gA:respBus;
+    const g=ctx.createGain(), lp=ctx.createBiquadFilter(), oscs=[];
+    lp.type='lowpass'; lp.Q.value=0.8; lp.connect(g); g.connect(dest);
+    const lfo=ctx.createOscillator(), lfg=ctx.createGain(); lfo.frequency.value=0.13; lfg.gain.value=160; lfo.connect(lfg); lfg.connect(lp.frequency); oscs.push(lfo);
+    for(const [type,det,lvl,mul] of [['sawtooth',-8,0.3,1],['sawtooth',8,0.3,1],['sine',0,0.45,0.5]]){
+      const o=ctx.createOscillator(), og=ctx.createGain(); o.type=type; o.detune.value=det; o.f=mul; og.gain.value=lvl; o.connect(og); og.connect(lp); oscs.push(o);
+    }
+    const peak=0.32*R.vol, end=when+events.reduce((s,e)=>Math.max(s,e.start+e.dur),0)*u;
+    g.gain.setValueAtTime(0.0001,when); g.gain.linearRampToValueAtTime(peak*0.6,when+Math.min(0.8,(end-when)*0.3));
+    events.forEach((e,i)=>{
+      const t=when+e.start*u, f=mtof(e.note+12*R.octave), d=e.dur*u, glide=Math.min(0.4,Math.max(0.08,d*0.35));
+      for(const o of oscs.slice(1)){ if(i===0) o.frequency.setValueAtTime(f*o.f,t); else o.frequency.setTargetAtTime(f*o.f,t,glide); }
+      if(i===0) lp.frequency.setValueAtTime(Math.min(2400,f*2.2),t); else lp.frequency.setTargetAtTime(Math.min(2400,f*2.2),t,glide*1.5);
+      // each note swells a little instead of striking
+      g.gain.setTargetAtTime(peak*(0.55+0.45*(e.vel||100)/127),t,Math.max(0.12,d*0.3));
+    });
+    g.gain.setTargetAtTime(0.0001,end,0.9);
+    oscs.forEach(o=>{ o.start(when); o.stop(end+5); });
+    oscs[0].onended=()=>{ [...oscs,lp,lfg,g].forEach(x=>{try{x.disconnect();}catch(e){}}); };
   }
   function voice(midi,when,dur,vel){
     const f=mtof(midi), g=ctx.createGain(), out=[g];
@@ -206,7 +239,7 @@
   document.head.appendChild(css); document.body.appendChild(pill);
   const PT=[[/^inversion$/,'inversão'],[/^retrograde in pitch and time$/,'retrógrado'],[/^retrograde inversion$/,'retrógrado invertido'],
     [/^rhythm rotated (-?\d+)$/,'ritmo rodado $1'],[/^rhythm rotated$/,'ritmo rodado'],[/^intervals × (.+)$/,'intervalos × $1'],[/^ends on the tonic$/,'acaba na tónica'],
-    [/^rhythm r\((.+)\)$/,'ritmo r($1)'],[/^original pitches$/,'alturas originais'],[/^pitch rotated (-?\d+), rhythm rotated (-?\d+)$/,'alturas rodadas $1, ritmo $2']];
+    [/^rhythm r\((.+)\)$/,'ritmo r($1)'],[/^contorno estreito$/,'brisa'],[/^original pitches$/,'alturas originais'],[/^pitch rotated (-?\d+), rhythm rotated (-?\d+)$/,'alturas rodadas $1, ritmo $2']];
   const pt=s=>{ for(const [re,r] of PT) if(re.test(s)) return s.replace(re,r); return s; };
   const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'], nn=m=>NN[((m%12)+12)%12]+(Math.floor(m/12)-1);
   function showStatus(){
@@ -235,7 +268,8 @@
         <label>resposta<select id="respMode">${Object.entries(MODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
         <label>comprimento<select id="respLen"><option value="1">igual à frase</option><option value="2">o dobro</option><option value="0.5">metade</option></select></label>
         <label>respostas seguidas<select id="respChain"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>
-        <label>voz<select id="respVoice"><option value="corda">corda</option><option value="sopro">sopro</option><option value="gotas">gotas</option></select></label>
+        <label>voz<select id="respVoice"><option value="resona">o som do Resona</option><option value="corda">corda</option><option value="sopro">sopro</option><option value="gotas">gotas</option></select></label>
+        <label>movimento<select id="respContour"><option value="brisa">brisa</option><option value="frase">como foi tocado</option></select></label>
         <label>oitava<select id="respOct"><option value="-1">−1</option><option value="0">0</option><option value="1">+1</option><option value="2">+2</option></select></label>
       </div>
       <p class="help" style="margin:0 0 6px"><b>AltGr</b> começa a ouvir; <b>AltGr</b> outra vez para e o Resona responde na escala e tónica de cima (com tempo, na barra seguinte). Um pedal que envie AltGr (ESP32 como teclado Bluetooth, tecla Alt direita) ou CC64 por MIDI faz o mesmo.</p>`;
@@ -243,11 +277,11 @@
     const on=$('respOn');
     const sync=()=>{ on.textContent=R.on?'ligado':'desligado'; on.classList.toggle('on',R.on); on.setAttribute('aria-pressed',String(R.on));
       $('respIn').value=R.input; $('respMode').value=R.mode; $('respLen').value=String(R.length); $('respChain').value=String(R.chain);
-      $('respVoice').value=R.voice; $('respOct').value=String(R.octave); $('respVol').value=R.vol; };
+      $('respVoice').value=R.voice; $('respContour').value=R.contour; $('respOct').value=String(R.octave); $('respVol').value=R.vol; };
     on.addEventListener('click',()=>{ R.on=!R.on; if(!R.on&&state==='listening'){ take=null; state='idle'; } saveR(); sync(); showStatus();
       if(R.on&&R.input==='midi') initMidi(); say(R.on?'pergunta e resposta ligado · AltGr começa a ouvir':'pergunta e resposta desligado'); });
     const bindSel=(id,key,num)=>$(id).addEventListener('change',e=>{ R[key]=num?+e.target.value:e.target.value; saveR(); if(key==='input'&&R.input==='midi') initMidi(); showStatus(); });
-    bindSel('respIn','input'); bindSel('respMode','mode'); bindSel('respLen','length',true); bindSel('respChain','chain',true); bindSel('respVoice','voice'); bindSel('respOct','octave',true);
+    bindSel('respIn','input'); bindSel('respMode','mode'); bindSel('respLen','length',true); bindSel('respChain','chain',true); bindSel('respVoice','voice'); bindSel('respContour','contour'); bindSel('respOct','octave',true);
     $('respVol').addEventListener('input',e=>{ R.vol=+e.target.value; saveR(); if(respBus&&ctx) respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); });
     sync();
   }
