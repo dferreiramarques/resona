@@ -1,9 +1,11 @@
-const CACHE = 'resona-v12';
+const CACHE = 'resona-v13';
 const ASSETS = [
   './',
   './index.html',
   './resona.html',
   './capture-worklet.js',
+  './schillinger.js',
+  './resposta.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

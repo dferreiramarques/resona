@@ -1,0 +1,261 @@
+/* RESONA · pergunta e resposta
+   Espaço (ou um pedal) começa a ouvir; Espaço outra vez para e o Resona responde à frase
+   com os procedimentos de Joseph Schillinger (schillinger.js): inversão, retrógrado,
+   intervalos multiplicados, ritmos de interferência, sempre a acabar na tónica.
+   Entradas: voz / instrumento agudo, baixo, teclado MIDI. Tudo corre no browser. */
+(function(){
+  'use strict';
+  const S=window.Schillinger; if(!S) return;
+  const $=id=>document.getElementById(id);
+  const say=(t,err)=>{ if(window.resonaSay) window.resonaSay(t,err); };
+
+  const R_DEFAULT={on:false,input:'voice',mode:'auto',length:1,chain:1,voice:'corda',vol:0.7,octave:0};
+  const R=Object.assign({},R_DEFAULT,store.get('resp',{}));
+  const saveR=()=>store.set('resp',R);
+
+  const INPUTS={voice:{label:'voz / agudo',lo:80,hi:1200,win:2048,dec:2,clar:0.8},
+                bass:{label:'baixo',lo:38,hi:420,win:4096,dec:4,clar:0.72},
+                midi:{label:'teclado MIDI'}};
+  const MODES={auto:'variar (escolhe)',mirror:'inversão',retro:'retrógrado',retroMirror:'retrógrado invertido',expand:'intervalos ×',interfere:'ritmo de interferência',rotate:'rotação'};
+
+  /* ---------- state ---------- */
+  let state='idle';            // idle | listening | answering
+  let take=null;               // {t0, frames, notes, cur}
+  let sr=48000, hist=null, histN=0;
+  let respBus=null, playingUntil=0, chainLeft=0, lastPhrase=null, seed=Date.now()&0xffff;
+
+  /* ---------- pitch: McLeod NSDF on the main thread, tuned per input ---------- */
+  function detect(buf,cfg){
+    const N=buf.length; let rms=0; for(let i=0;i<N;i++) rms+=buf[i]*buf[i]; rms=Math.sqrt(rms/N);
+    if(rms<0.002) return {f0:0,clarity:0,rms};
+    const D=cfg.dec, n=(N/D)|0, b=new Float32Array(n);
+    for(let i=0;i<n;i++){ let s=0; for(let k=0;k<D;k++) s+=buf[i*D+k]; b[i]=s/D; }
+    const sr2=sr/D, minLag=Math.max(2,Math.floor(sr2/cfg.hi)), maxLag=Math.min(n>>1,Math.ceil(sr2/cfg.lo));
+    const nsdf=new Float32Array(maxLag+2); let m=0; for(let i=0;i<n;i++) m+=2*b[i]*b[i];
+    if(m<=0) return {f0:0,clarity:0,rms};
+    for(let lag=0;lag<=maxLag+1;lag++){
+      if(lag>0) m-=b[lag-1]*b[lag-1]+b[n-lag]*b[n-lag];
+      let acf=0; for(let j=0;j<n-lag;j++) acf+=b[j]*b[j+lag];
+      nsdf[lag]=m>0?2*acf/m:0;
+    }
+    const peaks=[]; let lag=1; while(lag<=maxLag&&nsdf[lag]>0) lag++;
+    let inL=false,lL=-1,lV=-1,best=-1;
+    for(;lag<=maxLag;lag++){ const v=nsdf[lag];
+      if(v>0){ if(!inL){inL=true;lV=-1;} if(v>lV&&lag>=minLag){lV=v;lL=lag;} }
+      else if(inL){ inL=false; if(lV>0){peaks.push({lag:lL,v:lV}); if(lV>best) best=lV;} } }
+    if(inL&&lV>0){peaks.push({lag:lL,v:lV}); if(lV>best) best=lV;}
+    if(!peaks.length) return {f0:0,clarity:0,rms};
+    let pick=peaks[0].lag; for(const p of peaks) if(p.v>=0.86*best){ pick=p.lag; break; }
+    const a=nsdf[pick-1],c=nsdf[pick],d=nsdf[pick+1],den=a-2*c+d, sh=den!==0?0.5*(a-d)/den:0;
+    return {f0:sr2/(pick+sh),clarity:c,rms};
+  }
+
+  /* ---------- note segmentation from the pitch track ---------- */
+  const median=a=>{ const s=a.slice().sort((x,y)=>x-y); return s[s.length>>1]; };
+  function frame(t,f){
+    const cfg=INPUTS[R.input], gate=Math.max(0.006,(typeof noiseFloor==='number'?noiseFloor:0.002)*3);
+    const voiced=f.f0>0&&f.clarity>=cfg.clar&&f.rms>gate;
+    const midi=voiced?69+12*Math.log2(f.f0/440):null;
+    const cur=take.cur;
+    // the analysis window lags behind: a change heard now began about half a window ago
+    const lag=0.5*cfg.win/sr, blk=1024/sr;
+    if(voiced){
+      take.silent=0;
+      const reattack=cur&&f.rms>take.prevRms*2.4&&f.rms>gate*2;
+      if(!cur||reattack){ startNote(t-lag,midi,f.rms); }
+      else {
+        const m=median(cur.p.slice(-6));
+        if(Math.abs(midi-m)>0.8){ take.jump=(take.jump||0)+1; if(take.jump>=2){ startNote(t-blk-lag,midi,f.rms); } }
+        else { take.jump=0; cur.p.push(midi); cur.peak=Math.max(cur.peak,f.rms); }
+      }
+    } else if(cur){ take.silent=(take.silent||0)+1; if(take.silent>=3) endNote(t-2*blk-lag); }
+    take.prevRms=f.rms;
+  }
+  function startNote(t,midi,rms){ if(take.cur) endNote(t); take.cur={start:t,p:[midi],peak:rms}; take.jump=0; }
+  function endNote(t){
+    const c=take.cur; take.cur=null; if(!c) return;
+    if(t-c.start<0.05||c.p.length<2) return;                          // too short to be a note
+    take.notes.push({note:Math.round(median(c.p)),start:c.start,dur:t-c.start,vel:Math.min(127,40+Math.round(c.peak*900))});
+    showStatus();
+  }
+
+  /* called by resona.html for every captured block (1024 samples) */
+  function block(samples,t){
+    if(state!=='listening'||R.input==='midi') return;
+    const cfg=INPUTS[R.input];
+    if(!hist||hist.length!==cfg.win){ hist=new Float32Array(cfg.win); histN=0; }
+    const n=samples.length;
+    hist.copyWithin(0,n); hist.set(samples,hist.length-n); histN+=n;
+    if(histN<hist.length) return;
+    frame(t,detect(hist,cfg));
+  }
+
+  /* ---------- MIDI: keyboard notes and a pedal on CC64 ---------- */
+  let midiAccess=null; const held=new Map();
+  async function initMidi(){
+    if(midiAccess||!navigator.requestMIDIAccess) return;
+    try{ midiAccess=await navigator.requestMIDIAccess(); }catch(e){ return; }
+    const hook=()=>midiAccess.inputs.forEach(i=>i.onmidimessage=onMidi);
+    hook(); midiAccess.onstatechange=hook;
+  }
+  function onMidi(e){
+    const [s,n,v]=e.data, type=s&0xF0;
+    if(type===0xB0&&n===64){ if(v>=64&&!onMidi.down){ onMidi.down=true; toggle(); } else if(v<64) onMidi.down=false; return; }
+    if(state!=='listening'||R.input!=='midi'||!ctx) return;
+    const t=ctx.currentTime;
+    if(type===0x90&&v>0) held.set(n,{note:n,start:t,vel:v});
+    else if((type===0x80||type===0x90)&&held.has(n)){ const h=held.get(n); held.delete(n); h.dur=Math.max(0.05,t-h.start); take.notes.push(h); showStatus(); }
+  }
+
+  /* ---------- listen → answer ---------- */
+  function unitSec(notes){
+    if(P.tempo) return 15/P.bpm;                                       // the sixteenth of Resona's grid
+    const st=notes.map(n=>n.start).sort((a,b)=>a-b), ioi=[];
+    for(let i=1;i<st.length;i++) if(st[i]-st[i-1]>0.06) ioi.push(st[i]-st[i-1]);
+    if(!ioi.length) return 0.18;
+    const min=Math.min(...ioi), small=ioi.filter(x=>x<min*1.5);
+    let u=small.reduce((a,b)=>a+b,0)/small.length; while(u>0.4) u/=2; while(u<0.09) u*=2;
+    return u;
+  }
+  function begin(){
+    if(!running||!ctx){ say('liga o Resona primeiro (botão ligar)',true); return; }
+    if(R.input==='midi') initMidi();
+    sr=ctx.sampleRate; hist=null; histN=0; held.clear();
+    take={t0:ctx.currentTime,notes:[],cur:null,prevRms:0,silent:0};
+    chainLeft=0; state='listening'; showStatus();
+  }
+  function finish(){
+    const t=ctx.currentTime;
+    if(take.cur) endNote(t);
+    held.forEach(h=>{ h.dur=Math.max(0.05,t-h.start); take.notes.push(h); }); held.clear();
+    const notes=take.notes.slice().sort((a,b)=>a.start-b.start); take=null; lastRaw=notes;
+    if(notes.length<2){ state='idle'; showStatus(); say('não ouvi notas suficientes (precisa de 2 ou mais)',true); return; }
+    const u=unitSec(notes);
+    const phrase=S.analyze(notes.map(n=>({note:n.note,start:n.start/u,dur:n.dur/u,vel:n.vel})),{grid:1,root:P.root,scale:SCALES[P.scale]});
+    phrase.unit=u; lastPhrase=phrase; chainLeft=R.chain;
+    answer(phrase,P.tempo?barLine(ctx.currentTime,1):ctx.currentTime+0.15);
+  }
+  function answer(phrase,when){
+    const res=S.respond(phrase,{mode:R.mode,seed:seed++,length:R.length});
+    if(!res){ state='idle'; showStatus(); return; }
+    ensureBus();
+    const u=phrase.unit, n=SCALES[P.scale].length;
+    for(const e of res.events){
+      const midi=e.note+12*R.octave;
+      voice(midi,when+e.start*u,Math.max(0.08,e.dur*u*0.92),(e.vel||100)/127);
+    }
+    const len=res.events.reduce((s,e)=>Math.max(s,e.start+e.dur),0)*u;
+    playingUntil=when+len; state='answering';
+    lastAnswer={mode:res.mode,log:res.log,notes:res.events.map(e=>e.note+12*R.octave),when,len};
+    showStatus();
+    if(typeof pushEvent==='function') pushEvent({t:'chord'});
+    clearTimeout(answer.t);
+    answer.t=setTimeout(()=>{
+      chainLeft--;
+      if(chainLeft>0&&state==='answering'){
+        // the answer becomes the next call: a chain of answers
+        const next={...phrase,steps:res.events.map(e=>e.step),durs:res.events.map(e=>e.dur),vel:res.events.map(e=>e.vel||100)};
+        next.total=next.durs.reduce((a,b)=>a+b,0);
+        answer(next,playingUntil+0.05);
+      } else if(state==='answering'){ state='idle'; showStatus(); }
+    },Math.max(0,(playingUntil-ctx.currentTime)*1000-40));
+  }
+  let lastAnswer=null, lastRaw=null;
+  function toggle(){
+    if(!R.on) return false;
+    if(state==='listening') finish();
+    else { if(state==='answering'){ clearTimeout(answer.t); } begin(); }
+    return true;
+  }
+
+  /* ---------- the answer's voice: its own bus into the effects, before the reverb ---------- */
+  function ensureBus(){
+    if(respBus&&respBus.context===ctx) { respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); return; }
+    respBus=ctx.createGain(); respBus.gain.value=R.vol*0.5; respBus.connect(wetPre);
+  }
+  function voice(midi,when,dur,vel){
+    const f=mtof(midi), g=ctx.createGain(), out=[g];
+    g.connect(respBus);
+    if(R.voice==='gotas'){
+      const o=ctx.createOscillator(); o.type='sine'; o.frequency.value=f; o.connect(g); out.push(o);
+      g.gain.setValueAtTime(0.0001,when); g.gain.exponentialRampToValueAtTime(0.5*vel,when+0.006); g.gain.exponentialRampToValueAtTime(0.0005,when+Math.max(0.3,dur*1.6));
+      o.start(when); o.stop(when+Math.max(0.3,dur*1.6)+0.05); o.onended=()=>out.forEach(x=>{try{x.disconnect();}catch(e){}});
+      return;
+    }
+    const soft=R.voice==='sopro';
+    const o1=ctx.createOscillator(), o2=ctx.createOscillator(), lp=ctx.createBiquadFilter();
+    o1.type=soft?'triangle':'sawtooth'; o2.type='triangle'; o1.frequency.value=f; o2.frequency.value=f; o2.detune.value=6;
+    lp.type='lowpass'; lp.Q.value=soft?0.7:2;
+    lp.frequency.setValueAtTime(Math.min(14000,f*(soft?3:8)),when); lp.frequency.exponentialRampToValueAtTime(Math.max(200,f*1.5),when+dur+0.2);
+    const atk=soft?0.06:0.006;
+    g.gain.setValueAtTime(0.0001,when); g.gain.exponentialRampToValueAtTime(0.3*vel,when+atk);
+    g.gain.setTargetAtTime(0.0001,when+dur,soft?0.12:0.06);
+    o1.connect(lp); o2.connect(lp); lp.connect(g); out.push(o1,o2,lp);
+    o1.start(when); o2.start(when); o1.stop(when+dur+0.8); o2.stop(when+dur+0.8);
+    o1.onended=()=>out.forEach(x=>{try{x.disconnect();}catch(e){}});
+  }
+
+  /* ---------- on-screen status ---------- */
+  const pill=document.createElement('div'); pill.id='respPill';
+  const css=document.createElement('style');
+  css.textContent=`#respPill{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);z-index:6;font:500 11px var(--mono);letter-spacing:1px;
+    padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(6,12,14,.85);color:var(--txt-dim);pointer-events:none;transition:opacity .3s;text-align:center;max-width:90vw}
+    #respPill[hidden]{display:none} #respPill.listen{border-color:var(--red,#f66);color:var(--txt)} #respPill.answer{border-color:var(--cyan);color:var(--cyan)}
+    #respPill .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red,#f66);margin-right:8px;animation:respblink 1s infinite}
+    @keyframes respblink{50%{opacity:.2}} body.projector #respPill{display:none}`;
+  document.head.appendChild(css); document.body.appendChild(pill);
+  const PT=[[/^inversion$/,'inversão'],[/^retrograde in pitch and time$/,'retrógrado'],[/^retrograde inversion$/,'retrógrado invertido'],
+    [/^rhythm rotated (-?\d+)$/,'ritmo rodado $1'],[/^rhythm rotated$/,'ritmo rodado'],[/^intervals × (.+)$/,'intervalos × $1'],[/^ends on the tonic$/,'acaba na tónica'],
+    [/^rhythm r\((.+)\)$/,'ritmo r($1)'],[/^original pitches$/,'alturas originais'],[/^pitch rotated (-?\d+), rhythm rotated (-?\d+)$/,'alturas rodadas $1, ritmo $2']];
+  const pt=s=>{ for(const [re,r] of PT) if(re.test(s)) return s.replace(re,r); return s; };
+  const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'], nn=m=>NN[((m%12)+12)%12]+(Math.floor(m/12)-1);
+  function showStatus(){
+    pill.hidden=!R.on; pill.className='';
+    if(!R.on) return;
+    if(state==='listening'){
+      pill.classList.add('listen');
+      const k=take?take.notes.length:0;
+      pill.innerHTML=`<span class="dot"></span>a ouvir · ${INPUTS[R.input].label} · ${k} nota${k===1?'':'s'} — Espaço responde`;
+    } else if(state==='answering'&&lastAnswer){
+      pill.classList.add('answer');
+      pill.textContent=`resposta · ${lastAnswer.log.map(pt).join(' · ')} · ${lastAnswer.notes.map(nn).join(' ')}`;
+    } else pill.textContent='pergunta e resposta · Espaço começa a ouvir';
+  }
+
+  /* ---------- settings ---------- */
+  function buildSettings(){
+    const sheet=$('sheet'); if(!sheet) return;
+    const anchor=[...sheet.querySelectorAll('.sub-h')].find(h=>/snapshots/i.test(h.textContent));
+    const wrap=document.createElement('div');
+    wrap.innerHTML=`<div class="sub-h">pergunta e resposta · Schillinger</div>
+      <div class="arprow"><button class="tog" id="respOn" title="Espaço passa a ouvir e responder (o pedal também)"></button>
+        <label class="rng"><span>volume da resposta</span><input type="range" id="respVol" min="0" max="1" step="0.01"></label></div>
+      <div class="fields">
+        <label>ouvir<select id="respIn">${Object.entries(INPUTS).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('')}</select></label>
+        <label>resposta<select id="respMode">${Object.entries(MODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label>comprimento<select id="respLen"><option value="1">igual à frase</option><option value="2">o dobro</option><option value="0.5">metade</option></select></label>
+        <label>respostas seguidas<select id="respChain"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>
+        <label>voz<select id="respVoice"><option value="corda">corda</option><option value="sopro">sopro</option><option value="gotas">gotas</option></select></label>
+        <label>oitava<select id="respOct"><option value="-1">−1</option><option value="0">0</option><option value="1">+1</option><option value="2">+2</option></select></label>
+      </div>
+      <p class="help" style="margin:0 0 6px"><b>Espaço</b> começa a ouvir; <b>Espaço</b> outra vez para e o Resona responde na escala e tónica de cima (com tempo, na barra seguinte). Um pedal que envie Espaço (ESP32 como teclado Bluetooth) ou CC64 por MIDI faz o mesmo. Com isto ligado, o botão ␣ continua a mostrar/esconder a barra.</p>`;
+    if(anchor) sheet.insertBefore(wrap,anchor); else sheet.appendChild(wrap);
+    const on=$('respOn');
+    const sync=()=>{ on.textContent=R.on?'ligado':'desligado'; on.classList.toggle('on',R.on); on.setAttribute('aria-pressed',String(R.on));
+      $('respIn').value=R.input; $('respMode').value=R.mode; $('respLen').value=String(R.length); $('respChain').value=String(R.chain);
+      $('respVoice').value=R.voice; $('respOct').value=String(R.octave); $('respVol').value=R.vol; };
+    on.addEventListener('click',()=>{ R.on=!R.on; if(!R.on&&state==='listening'){ take=null; state='idle'; } saveR(); sync(); showStatus();
+      if(R.on&&R.input==='midi') initMidi(); say(R.on?'pergunta e resposta ligado · Espaço começa a ouvir':'pergunta e resposta desligado'); });
+    const bindSel=(id,key,num)=>$(id).addEventListener('change',e=>{ R[key]=num?+e.target.value:e.target.value; saveR(); if(key==='input'&&R.input==='midi') initMidi(); showStatus(); });
+    bindSel('respIn','input'); bindSel('respMode','mode'); bindSel('respLen','length',true); bindSel('respChain','chain',true); bindSel('respVoice','voice'); bindSel('respOct','octave',true);
+    $('respVol').addEventListener('input',e=>{ R.vol=+e.target.value; saveR(); if(respBus&&ctx) respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); });
+    sync();
+  }
+  buildSettings(); showStatus();
+  if(R.on&&R.input==='midi') initMidi();
+
+  window.Resposta={block,toggle,active:()=>R.on,get state(){return state;},
+    // for tests: feed notes as if played
+    _feed(notes){ if(state!=='listening') begin(); if(take) take.notes.push(...notes); },
+    _finish:()=>finish(), get lastPhrase(){ return lastPhrase; }, get lastRaw(){ return lastRaw; }};
+})();

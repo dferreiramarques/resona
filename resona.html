@@ -515,6 +515,7 @@ function onBlock(e){
   else { const first=ringLen-ringWrite; ring.set(samples.subarray(0,first),ringWrite); ring.set(samples.subarray(first),0); }
   ringWrite=(ringWrite+n)%ringLen;
   const t=ctx.currentTime, dt=n/ringSR;
+  if(window.Resposta) Resposta.block(samples,t);                // pergunta e resposta: listens while armed
 
   rawLevel=rawLevel*0.7+rms*0.3;
   // adaptive noise floor: follows quiet moments quickly, rises slowly with steady hum
@@ -1318,6 +1319,7 @@ function initMain(){
   const rot={on:false,a:0,vel:0,m:0,homing:false};
   const acts={};
   const say=(t,err)=>{ msg.textContent=t; msg.classList.toggle('err',!!err); };
+  window.resonaSay=say;
 
   // restore saved mic list (connected when power is switched on)
   // older saves had no id: their layout was keyed by load order (in1, in2…), keep that once
@@ -1658,7 +1660,10 @@ function initMain(){
   drawerBtn.addEventListener('click',()=>{ setDrawer(body.classList.contains('collapsed')); drawerBtn.blur(); });
   // Space toggles the drawer (also when a button has focus, instead of re-clicking it)
   const isFormKey=e=>e.ctrlKey||e.metaKey||e.altKey||/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName);
-  addEventListener('keydown',e=>{ if(e.code==='Space'&&!isFormKey(e)){ e.preventDefault(); if(!e.repeat) setDrawer(body.classList.contains('collapsed')); } });
+  // with pergunta e resposta on, Space (or a pedal that sends it) listens and answers instead
+  addEventListener('keydown',e=>{ if(e.code==='Space'&&!isFormKey(e)){ e.preventDefault(); if(e.repeat) return;
+    if(window.Resposta&&Resposta.active()&&!IS_PROJ){ Resposta.toggle(); return; }
+    setDrawer(body.classList.contains('collapsed')); } });
   addEventListener('keyup',e=>{ if(e.code==='Space'&&e.target.tagName==='BUTTON') e.preventDefault(); });
   addEventListener('keydown',e=>{ if(isFormKey(e)||e.repeat) return;      // never steal Ctrl/Cmd shortcuts or typing
     if(e.key==='p'||e.key==='P') setProj(!body.classList.contains('proj'));
@@ -1678,5 +1683,7 @@ function initMain(){
 }
 if('serviceWorker' in navigator){ addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
 </script>
+<script src="schillinger.js"></script>
+<script src="resposta.js"></script>
 </body>
 </html>
