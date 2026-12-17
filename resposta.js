@@ -82,6 +82,7 @@
 
   /* called by resona.html for every captured block (1024 samples) */
   function block(samples,t){
+    if(sampling&&sampling.on){ sampling.chunks.push(samples.slice(0)); if(sampling.chunks.length*samples.length>sr*4) sampleUp(); }
     if(state!=='listening'||R.input==='midi') return;
     const cfg=INPUTS[R.input];
     if(!hist||hist.length!==cfg.win){ hist=new Float32Array(cfg.win); histN=0; }
@@ -139,7 +140,7 @@
   function answer(phrase,when){
     const res=S.respond(phrase,{mode:R.mode,seed:seed++,length:R.length});
     if(!res){ state='idle'; showStatus(); return; }
-    ensureBus();
+    ensureBus(); loadSavedSample();
     const breezy=R.contour==='brisa';
     if(breezy){
       // a breeze: half the distance from the tonic, so the line rises and falls gently
@@ -148,7 +149,10 @@
       res.log.push('contorno estreito');
     }
     const u=phrase.unit*(breezy?1.5:1);                                 // and slower than the call
-    if(R.voice==='resona') breeze(res.events,when,u);
+    const useSample=R.voice==='amostra'&&sample;
+    if(R.voice==='amostra'&&!sample) say('ainda não há amostra: segura Ctrl e toca uma nota · respondo com o som do Resona');
+    if(useSample) samplePlay(res.events,when,u,breezy);
+    else if(R.voice==='resona'||R.voice==='amostra') breeze(res.events,when,u);
     else for(const e of res.events){
       const midi=e.note+12*R.octave;
       voice(midi,when+e.start*u,Math.max(0.08,e.dur*u*(breezy?1.1:0.92)),(e.vel||100)/127);
@@ -182,6 +186,81 @@
     if(respBus&&respBus.context===ctx) { respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); return; }
     respBus=ctx.createGain(); respBus.gain.value=R.vol*0.5; respBus.connect(wetPre);
   }
+  /* ---------- a sampled note: hold Ctrl, play one note, let go ---------- */
+  let sample=null, sampling=null, ctrlTimer=0;
+  const SAMPLE_CFG={lo:38,hi:1200,win:4096,dec:2,clar:0.7};
+  function sampleDown(){
+    if(!running||!ctx){ say('liga o Resona primeiro (botão ligar)',true); return; }
+    sr=ctx.sampleRate; sampling={on:true,chunks:[]}; showStatus();
+  }
+  function sampleCancel(){ if(sampling){ sampling=null; showStatus(); } }
+  function sampleUp(){
+    if(!sampling||!sampling.on) return;
+    const chunks=sampling.chunks; sampling=null;
+    let n=0; for(const c of chunks) n+=c.length;
+    const x=new Float32Array(n); let o=0; for(const c of chunks){ x.set(c,o); o+=c.length; }
+    // trim the silence around the note
+    const F=256, fr=Math.floor(n/F), rms=new Float32Array(fr); let peak=0;
+    for(let i=0;i<fr;i++){ let a=0; for(let k=0;k<F;k++){ const v=x[i*F+k]; a+=v*v; } rms[i]=Math.sqrt(a/F); peak=Math.max(peak,rms[i]); }
+    const th=Math.max(0.006,peak*0.08); let a=0,b=fr-1;
+    while(a<fr&&rms[a]<th) a++; while(b>a&&rms[b]<th) b--;
+    const start=Math.max(0,(a-2)*F), end=Math.min(n,(b+4)*F);
+    if(peak<0.004||end-start<sr*0.08){ showStatus(); say('a amostra ficou vazia ou curta demais: segura Ctrl enquanto tocas a nota',true); return; }
+    const y=x.slice(start,end);
+    // its pitch: median of the clear frames in the first two thirds
+    const fs=[]; for(let i=0;i+SAMPLE_CFG.win<=y.length*0.67;i+=1024){ const r=detect(y.subarray(i,i+SAMPLE_CFG.win),SAMPLE_CFG); if(r.f0>0&&r.clarity>=SAMPLE_CFG.clar) fs.push(r.f0); }
+    const pitched=fs.length>=2, base=pitched?69+12*Math.log2(median(fs)/440):48+P.root;
+    let pk=0; for(const v of y) pk=Math.max(pk,Math.abs(v));
+    const g=0.9/(pk||1), fi=Math.floor(sr*0.004), fo=Math.floor(sr*0.03);
+    for(let i=0;i<y.length;i++){ let e=g; if(i<fi) e*=i/fi; if(i>y.length-fo) e*=(y.length-i)/fo; y[i]*=e; }
+    setSample(y,sr,base,pitched,true);
+    if(R.voice!=='amostra'){ R.voice='amostra'; saveR(); const v=$('respVoice'); if(v) v.value='amostra'; }
+    showStatus();
+    say(`amostra gravada · ${(y.length/sr).toFixed(2)} s · ${pitched?nn(Math.round(base)):'sem altura definida (tocada na tónica)'} · a resposta passa a usá-la`);
+  }
+  function setSample(data,rate,base,pitched,persist){
+    const buf=ctx.createBuffer(1,data.length,rate); buf.copyToChannel(data,0);
+    sample={buf,base,pitched};
+    if(persist){ try{                                      // kept for next time, as 16-bit
+      const i16=new Int16Array(data.length); for(let i=0;i<data.length;i++) i16[i]=Math.max(-32767,Math.min(32767,Math.round(data[i]*32767)));
+      let bin=''; const u8=new Uint8Array(i16.buffer); for(let i=0;i<u8.length;i+=8192) bin+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));
+      localStorage.setItem('resona.respSample',JSON.stringify({rate,base,pitched,pcm:btoa(bin)}));
+    }catch(e){} }
+    syncSampleInfo();
+  }
+  function loadSavedSample(){
+    if(sample||!ctx) return;
+    try{ const j=JSON.parse(localStorage.getItem('resona.respSample')||'null'); if(!j) return;
+      const bin=atob(j.pcm), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+      const i16=new Int16Array(u8.buffer), f=new Float32Array(i16.length); for(let i=0;i<f.length;i++) f[i]=i16[i]/32767;
+      setSample(f,j.rate,j.base,j.pitched,false);
+    }catch(e){}
+  }
+  function clearSample(){ sample=null; try{ localStorage.removeItem('resona.respSample'); }catch(e){} if(R.voice==='amostra'){ R.voice='resona'; saveR(); const v=$('respVoice'); if(v) v.value='resona'; } syncSampleInfo(); say('amostra apagada'); }
+  function syncSampleInfo(){
+    const el=$('respSampleInfo'); if(!el) return;
+    let m=sample?{dur:sample.buf.duration,base:sample.base,pitched:sample.pitched}:null;
+    if(!m) try{ const j=JSON.parse(localStorage.getItem('resona.respSample')||'null'); if(j) m={dur:atob(j.pcm).length/2/j.rate,base:j.base,pitched:j.pitched}; }catch(e){}
+    el.textContent=m?`amostra: ${m.dur.toFixed(2)} s · ${m.pitched?nn(Math.round(m.base)):'sem altura'}`:'sem amostra · segura Ctrl e toca uma nota';
+    const c=$('respSampleClear'); if(c) c.hidden=!m;
+  }
+  // the answer's notes played with the sample, re-pitched; long notes loop its middle
+  function samplePlay(events,when,u,breezy){
+    const dest=(typeof gA!=='undefined'&&gA)?gA:respBus, b=sample.buf, peak=0.55*R.vol;
+    for(const e of events){
+      const t=when+e.start*u, d=Math.max(0.08,e.dur*u), midi=e.note+12*R.octave;
+      const src=ctx.createBufferSource(), g=ctx.createGain();
+      src.buffer=b; src.playbackRate.value=Math.pow(2,(midi-sample.base)/12);
+      const heard=b.duration/src.playbackRate.value;
+      if(d>heard*0.85&&b.duration>0.25){ src.loop=true; src.loopStart=b.duration*0.35; src.loopEnd=b.duration*0.8; }
+      const v=peak*(0.6+0.4*(e.vel||100)/127), atk=breezy?Math.min(0.3,d*0.4):0.004, rel=breezy?0.35:0.06;
+      g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(v,t+atk); g.gain.setTargetAtTime(0.0001,t+d,rel);
+      src.connect(g); g.connect(dest);
+      src.start(t); src.stop(t+d+rel*6);
+      src.onended=()=>{ try{src.disconnect();g.disconnect();}catch(err){} };
+    }
+  }
+
   /* the Resona's own sound: one drone voice like the pad, gliding from note to note,
      sent into engine A's path so it goes through the character, chorus, echo and reverb */
   function breeze(events,when,u){
@@ -245,7 +324,10 @@
   function showStatus(){
     pill.hidden=!R.on; pill.className='';
     if(!R.on) return;
-    if(state==='listening'){
+    if(sampling&&sampling.on){
+      pill.classList.add('listen');
+      pill.innerHTML='<span class="dot"></span>a gravar amostra · toca uma nota e larga o Ctrl';
+    } else if(state==='listening'){
       pill.classList.add('listen');
       const k=take?take.notes.length:0;
       pill.innerHTML=`<span class="dot"></span>a ouvir · ${INPUTS[R.input].label} · ${k} nota${k===1?'':'s'} — AltGr responde`;
@@ -268,11 +350,12 @@
         <label>resposta<select id="respMode">${Object.entries(MODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
         <label>comprimento<select id="respLen"><option value="1">igual à frase</option><option value="2">o dobro</option><option value="0.5">metade</option></select></label>
         <label>respostas seguidas<select id="respChain"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>
-        <label>voz<select id="respVoice"><option value="resona">o som do Resona</option><option value="corda">corda</option><option value="sopro">sopro</option><option value="gotas">gotas</option></select></label>
+        <label>voz<select id="respVoice"><option value="resona">o som do Resona</option><option value="amostra">amostra (Ctrl)</option><option value="corda">corda</option><option value="sopro">sopro</option><option value="gotas">gotas</option></select></label>
         <label>movimento<select id="respContour"><option value="brisa">brisa</option><option value="frase">como foi tocado</option></select></label>
         <label>oitava<select id="respOct"><option value="-1">−1</option><option value="0">0</option><option value="1">+1</option><option value="2">+2</option></select></label>
       </div>
-      <p class="help" style="margin:0 0 6px"><b>AltGr</b> começa a ouvir; <b>AltGr</b> outra vez para e o Resona responde na escala e tónica de cima (com tempo, na barra seguinte). Um pedal que envie AltGr (ESP32 como teclado Bluetooth, tecla Alt direita) ou CC64 por MIDI faz o mesmo.</p>`;
+      <div class="arprow"><span class="help" id="respSampleInfo" style="margin:0;flex:1"></span><button class="tog" id="respSampleClear" hidden>apagar amostra</button></div>
+      <p class="help" style="margin:0 0 6px"><b>Ctrl</b> (segurar) grava uma amostra: toca uma nota enquanto o seguras; a resposta passa a tocar as notas com esse som. <b>AltGr</b> começa a ouvir; <b>AltGr</b> outra vez para e o Resona responde na escala e tónica de cima (com tempo, na barra seguinte). Um pedal que envie AltGr (ESP32 como teclado Bluetooth, tecla Alt direita) ou CC64 por MIDI faz o mesmo.</p>`;
     if(anchor) sheet.insertBefore(wrap,anchor); else sheet.appendChild(wrap);
     const on=$('respOn');
     const sync=()=>{ on.textContent=R.on?'ligado':'desligado'; on.classList.toggle('on',R.on); on.setAttribute('aria-pressed',String(R.on));
@@ -283,13 +366,28 @@
     const bindSel=(id,key,num)=>$(id).addEventListener('change',e=>{ R[key]=num?+e.target.value:e.target.value; saveR(); if(key==='input'&&R.input==='midi') initMidi(); showStatus(); });
     bindSel('respIn','input'); bindSel('respMode','mode'); bindSel('respLen','length',true); bindSel('respChain','chain',true); bindSel('respVoice','voice'); bindSel('respContour','contour'); bindSel('respOct','octave',true);
     $('respVol').addEventListener('input',e=>{ R.vol=+e.target.value; saveR(); if(respBus&&ctx) respBus.gain.setTargetAtTime(R.vol*0.5,ctx.currentTime,0.05); });
-    sync();
+    $('respSampleClear').addEventListener('click',clearSample);
+    sync(); syncSampleInfo();
   }
   buildSettings(); showStatus();
+
+  /* Ctrl held = sampling. On Windows AltGr also sends Ctrl first, and Ctrl+key are shortcuts:
+     sampling only starts if Ctrl is still alone after a moment, and any other key cancels it. */
+  const isCtrl=e=>e.code==='ControlLeft'||e.code==='ControlRight';
+  addEventListener('keydown',e=>{
+    if(!R.on||(typeof IS_PROJ!=='undefined'&&IS_PROJ)||/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if(isCtrl(e)){ if(e.repeat||sampling||ctrlTimer) return;
+      if(e.getModifierState&&e.getModifierState('AltGraph')) return;
+      ctrlTimer=setTimeout(()=>{ ctrlTimer=0; loadSavedSample(); sampleDown(); },120); return; }
+    if(ctrlTimer){ clearTimeout(ctrlTimer); ctrlTimer=0; }
+    if(sampling) sampleCancel();
+  },true);
+  addEventListener('keyup',e=>{ if(!isCtrl(e)) return; if(ctrlTimer){ clearTimeout(ctrlTimer); ctrlTimer=0; } if(sampling) sampleUp(); },true);
+  addEventListener('blur',()=>{ if(ctrlTimer){ clearTimeout(ctrlTimer); ctrlTimer=0; } sampleCancel(); });
   if(R.on&&R.input==='midi') initMidi();
 
   window.Resposta={block,toggle,active:()=>R.on,get state(){return state;},
     // for tests: feed notes as if played
     _feed(notes){ if(state!=='listening') begin(); if(take) take.notes.push(...notes); },
-    _finish:()=>finish(), get lastPhrase(){ return lastPhrase; }, get lastRaw(){ return lastRaw; }};
+    _finish:()=>finish(), get sample(){ return sample; }, get lastPhrase(){ return lastPhrase; }, get lastRaw(){ return lastRaw; }};
 })();
