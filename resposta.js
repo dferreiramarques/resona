@@ -374,8 +374,16 @@
   /* Ctrl held = sampling. On Windows AltGr also sends Ctrl first, and Ctrl+key are shortcuts:
      sampling only starts if Ctrl is still alone after a moment, and any other key cancels it. */
   const isCtrl=e=>e.code==='ControlLeft'||e.code==='ControlRight';
+  // with the mode off, the two keys say so instead of doing nothing (settings are kept per web address)
+  const hintOff=()=>say('pergunta e resposta está desligado neste endereço · liga-o no ⚙ (as definições guardam-se por site)',true);
   addEventListener('keydown',e=>{
-    if(!R.on||(typeof IS_PROJ!=='undefined'&&IS_PROJ)||/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if((typeof IS_PROJ!=='undefined'&&IS_PROJ)||/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if(!R.on){
+      if((e.code==='AltRight'||e.key==='AltGraph')&&!e.repeat){ if(ctrlTimer){ clearTimeout(ctrlTimer); ctrlTimer=0; } hintOff(); }
+      else if(isCtrl(e)&&!e.repeat&&!ctrlTimer) ctrlTimer=setTimeout(()=>{ ctrlTimer=0; hintOff(); },400);
+      else if(ctrlTimer){ clearTimeout(ctrlTimer); ctrlTimer=0; }
+      return;
+    }
     if(isCtrl(e)){ if(e.repeat||sampling||ctrlTimer) return;
       if(e.getModifierState&&e.getModifierState('AltGraph')) return;
       ctrlTimer=setTimeout(()=>{ ctrlTimer=0; loadSavedSample(); sampleDown(); },120); return; }
