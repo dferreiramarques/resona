@@ -427,17 +427,23 @@
     ctlPing=setInterval(()=>{ ctlSend('ping'); ctlLedSync(); },1000);   // the board drops the link after 3 s of silence
     syncCtl(); say('pedal monco-ctl ligado · on/off = Ctrl, pedal = AltGr');
     const dec=new TextDecoder(); let buf='';
-    try{
+    // a framing or break error (the board resetting as the port opens) ends one reader, not the port:
+    // port.readable comes back, so keep reading until the port is really gone or closed
+    while(ctlPort===port&&port.readable){
       const rd=port.readable.getReader(); ctlOpen.reader=rd;
-      for(;;){
-        const {value,done}=await rd.read(); if(done) break;
-        buf+=dec.decode(value,{stream:true});
-        let i; while((i=buf.indexOf('\n'))>=0){ const l=buf.slice(0,i).replace(/\r$/,''); buf=buf.slice(i+1); ctlLine(l); }
-        if(buf.length>4096) buf='';
-      }
-      rd.releaseLock();
-    }catch(e){}
-    ctlClose();
+      try{
+        for(;;){
+          const {value,done}=await rd.read(); if(done) break;
+          buf+=dec.decode(value,{stream:true});
+          let i; while((i=buf.indexOf('\n'))>=0){ const l=buf.slice(0,i).replace(/\r$/,''); buf=buf.slice(i+1); ctlLine(l); }
+          if(buf.length>4096) buf='';
+        }
+      }catch(e){ buf=''; }
+      finally{ try{ rd.releaseLock(); }catch(e){} }
+      if(ctlPort!==port) break;
+      await new Promise(r=>setTimeout(r,100));
+    }
+    if(ctlPort===port) ctlClose();
   }
   async function ctlClose(){
     clearInterval(ctlPing); ctlPing=0;
