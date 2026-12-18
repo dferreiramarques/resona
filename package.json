@@ -15,7 +15,8 @@
     "dist:mac": "electron-builder --mac",
     "dist:linux": "electron-builder --linux",
     "sync-worklet": "node scripts/sync-worklet.js",
-    "check": "node scripts/sync-worklet.js --check"
+    "check": "node scripts/sync-worklet.js --check",
+    "offline": "node scripts/build-offline.js"
   },
   "devDependencies": {
     "electron": "44.10.1",

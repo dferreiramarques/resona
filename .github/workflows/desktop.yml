@@ -1,25 +1,77 @@
 # Builds the desktop installers (Windows .exe + portable .zip, macOS .dmg, Linux AppImage)
-# and attaches them to a published GitHub Release. Run it by pushing a version tag, e.g.:
-#   git tag v1.0.4 && git push origin v1.0.4   (the version comes from the tag)
+# and the one-file offline version (resona-offline.html), and attaches them to a GitHub Release.
+#
+# Runs on its own whenever the app changes on main: it takes the latest v* tag, adds one to the
+# last number (v1.0.6 -> v1.0.7) and publishes that release, so the installers and the offline
+# file always match the site. Pages, README and the product page alone don't trigger a build.
+# A version tag pushed by hand (git tag v2.0.0 && git push origin v2.0.0) still works, and so
+# does running it from the Actions tab.
 name: desktop
 
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths:
+      - resona.html
+      - capture-worklet.js
+      - schillinger.js
+      - resposta.js
+      - offline.js
+      - sw.js
+      - manifest.json
+      - 'icon-*.png'
+      - 'desktop/**'
+      - package.json
+      - package-lock.json
+      - .github/workflows/desktop.yml
   workflow_dispatch:
 
 permissions:
   contents: write
 
+# one release at a time; a second push waits instead of racing for the same number
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
 jobs:
-  # create the release once, so the three builds below upload into the same one
+  # pick the version, create the release once, and attach the offline file
   release:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - run: gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "RESONA $TAG" --generate-notes
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: tag
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            LAST=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+            LAST=${LAST:-v1.0.0}
+            IFS=. read -r MA MI PA <<< "${LAST#v}"
+            TAG="v$MA.$MI.$((PA + 1))"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Releasing $TAG"
+      - run: gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --target "$GITHUB_SHA" --title "RESONA $TAG" --generate-notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          REPO: ${{ github.repository }}
+      - run: node scripts/sync-worklet.js --check
+      - run: node scripts/build-offline.js resona-offline.html
+      - run: gh release upload "$TAG" resona-offline.html --repo "$REPO" --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
           REPO: ${{ github.repository }}
 
   build:
@@ -37,10 +89,12 @@ jobs:
       - run: npm ci
       # the inline fallback copy of the audio worklet must match capture-worklet.js
       - run: npm run check
-      # the tag is the single source of truth for the version (v1.2.3 -> 1.2.3),
+      # the release tag is the single source of truth for the version (v1.2.3 -> 1.2.3),
       # so electron-builder always publishes into the release that was just created
-      - run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
         shell: bash
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
       - run: npx electron-builder --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
