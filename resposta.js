@@ -355,7 +355,8 @@
         <label>oitava<select id="respOct"><option value="-1">−1</option><option value="0">0</option><option value="1">+1</option><option value="2">+2</option></select></label>
       </div>
       <div class="arprow"><span class="help" id="respSampleInfo" style="margin:0;flex:1"></span><button class="tog" id="respSampleClear" hidden>apagar amostra</button></div>
-      <p class="help" style="margin:0 0 6px"><b>Ctrl</b> (segurar) grava uma amostra: toca uma nota enquanto o seguras; a resposta passa a tocar as notas com esse som. <b>AltGr</b> começa a ouvir; <b>AltGr</b> outra vez para e o Resona responde na escala e tónica de cima (com tempo, na barra seguinte). Um pedal que envie AltGr (ESP32 como teclado Bluetooth, tecla Alt direita) ou CC64 por MIDI faz o mesmo.</p>`;
+      <div class="arprow"><button class="tog" id="respCtl" hidden title="o pedal monco-ctl (fx.monco.io) por USB: on/off = Ctrl, pedal = AltGr"></button></div>
+      <p class="help" style="margin:0 0 6px"><b>Ctrl</b> (segurar) grava uma amostra: toca uma nota enquanto o seguras; a resposta passa a tocar as notas com esse som. <b>AltGr</b> começa a ouvir; <b>AltGr</b> outra vez para e o Resona responde na escala e tónica de cima (com tempo, na barra seguinte). Um pedal que envie AltGr (ESP32 como teclado Bluetooth, tecla Alt direita) ou CC64 por MIDI faz o mesmo; o pedal monco-ctl por USB faz os dois: on/off = Ctrl, pedal = AltGr.</p>`;
     if(anchor) sheet.insertBefore(wrap,anchor); else sheet.appendChild(wrap);
     const on=$('respOn');
     const sync=()=>{ on.textContent=R.on?'ligado':'desligado'; on.classList.toggle('on',R.on); on.setAttribute('aria-pressed',String(R.on));
@@ -393,6 +394,77 @@
   addEventListener('keyup',e=>{ if(!isCtrl(e)) return; if(ctrlTimer){ clearTimeout(ctrlTimer); ctrlTimer=0; } if(sampling) sampleUp(); },true);
   addEventListener('blur',()=>{ if(ctrlTimer){ clearTimeout(ctrlTimer); ctrlTimer=0; } sampleCancel(); });
   if(R.on&&R.input==='midi') initMidi();
+
+  /* ---------- monco-ctl footswitch (an ESP32 on USB, fx.monco.io) ----------
+     Its on/off switch acts as Ctrl (held = sampling), the pedal switch as AltGr (listen / answer).
+     A board already allowed once is opened by itself, also when it is plugged in later; the
+     ⚙ button asks for it the first time. Its LED is lit while Resona samples or listens. */
+  const CTL_USB=0x303A;                                   // Espressif's USB vendor id
+  let ctlPort=null, ctlWriter=null, ctlLed=-1, ctlPing=0;
+  const ctlSend=s=>{ if(ctlWriter) ctlWriter.write(new TextEncoder().encode(s+'\n')).catch(()=>{}); };
+  const ctlIsOurs=p=>{ const i=p.getInfo?p.getInfo():{}; return i.usbVendorId===CTL_USB; };
+  function ctlLedSync(){
+    const lit=(sampling&&sampling.on)||state==='listening'?1:0;
+    if(lit!==ctlLed){ ctlLed=lit; ctlSend('on 0 '+lit); }
+  }
+  function ctlLine(l){
+    if(typeof IS_PROJ!=='undefined'&&IS_PROJ) return;
+    if(l==='hello'){ ctlSend('chain 0\nsel 0\non 0 '+Math.max(0,ctlLed)+'\nbypass 0\nend'); return; }
+    if(l==='sw on 1'){ if(!R.on){ hintOff(); return; } if(!sampling){ loadSavedSample(); sampleDown(); } }
+    else if(l==='sw on 0') sampleUp();
+    else if(l==='sw nav 1'){ if(!toggle()) hintOff(); }
+    else return;
+    ctlLedSync();
+  }
+  async function ctlOpen(port){
+    if(ctlPort) return;
+    try{
+      await port.open({baudRate:115200});
+      await port.setSignals({dataTerminalReady:false,requestToSend:false}).catch(()=>{});   // high DTR/RTS reset the board
+    }catch(e){ return; }                                  // busy: the Pedalboard in a DAW has it
+    ctlPort=port; ctlWriter=port.writable.getWriter(); ctlLed=-1;
+    ctlSend('hello'); ctlLine('hello'); ctlLedSync();
+    ctlPing=setInterval(()=>{ ctlSend('ping'); ctlLedSync(); },1000);   // the board drops the link after 3 s of silence
+    syncCtl(); say('pedal monco-ctl ligado · on/off = Ctrl, pedal = AltGr');
+    const dec=new TextDecoder(); let buf='';
+    try{
+      const rd=port.readable.getReader(); ctlOpen.reader=rd;
+      for(;;){
+        const {value,done}=await rd.read(); if(done) break;
+        buf+=dec.decode(value,{stream:true});
+        let i; while((i=buf.indexOf('\n'))>=0){ const l=buf.slice(0,i).replace(/\r$/,''); buf=buf.slice(i+1); ctlLine(l); }
+        if(buf.length>4096) buf='';
+      }
+      rd.releaseLock();
+    }catch(e){}
+    ctlClose();
+  }
+  async function ctlClose(){
+    clearInterval(ctlPing); ctlPing=0;
+    const p=ctlPort; ctlPort=null;
+    try{ if(ctlOpen.reader) await ctlOpen.reader.cancel(); }catch(e){}
+    try{ if(ctlWriter) ctlWriter.releaseLock(); }catch(e){}
+    ctlWriter=null; ctlOpen.reader=null;
+    try{ if(p) await p.close(); }catch(e){}
+    syncCtl();
+  }
+  function syncCtl(){
+    const b=$('respCtl'); if(!b) return;
+    b.textContent=ctlPort?'pedal monco-ctl ligado':'ligar pedal monco-ctl (USB)';
+    b.classList.toggle('on',!!ctlPort); b.setAttribute('aria-pressed',String(!!ctlPort));
+  }
+  if(navigator.serial&&!(typeof IS_PROJ!=='undefined'&&IS_PROJ)){
+    const auto=()=>navigator.serial.getPorts().then(ps=>{ const p=ps.find(ctlIsOurs); if(p) ctlOpen(p); }).catch(()=>{});
+    auto();
+    navigator.serial.addEventListener('connect',auto);
+    const b=$('respCtl');
+    if(b){ b.hidden=false; syncCtl();
+      b.addEventListener('click',async()=>{
+        if(ctlPort){ ctlClose(); return; }
+        try{ const p=await navigator.serial.requestPort({filters:[{usbVendorId:CTL_USB}]}); await ctlOpen(p);
+          if(!ctlPort) say('não consegui abrir o pedal · fecha o DAW ou outra app que o esteja a usar',true); }catch(e){}
+      }); }
+  }
 
   window.Resposta={block,toggle,active:()=>R.on,get state(){return state;},
     // for tests: feed notes as if played

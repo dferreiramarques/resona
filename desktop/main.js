@@ -90,12 +90,21 @@ app.whenReady().then(() => {
     if (!file.startsWith(ROOT + path.sep)) return new Response('forbidden', { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
   });
-  // microphone + fullscreen for our own pages only
-  const allowed = new Set(['media', 'fullscreen']);
+  // microphone + fullscreen (+ the monco-ctl footswitch's serial port) for our own pages only
+  const allowed = new Set(['media', 'fullscreen', 'serial']);
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) =>
     cb(allowed.has(perm) && (details.requestingUrl || '').startsWith('resona://')));
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin) =>
     allowed.has(perm) && (origin || '').startsWith('resona://'));
+  // monco-ctl: an Espressif USB board (vendor 0x303A); Electron has no port picker, so take the first one
+  const isCtl = (p) => parseInt(p.vendorId, 10) === 0x303A || parseInt(p.vendorId, 16) === 0x303A;
+  session.defaultSession.on('select-serial-port', (event, ports, wc, cb) => {
+    event.preventDefault();
+    const p = ports.find(isCtl);
+    cb(p ? p.portId : '');
+  });
+  session.defaultSession.setDevicePermissionHandler((d) =>
+    d.deviceType === 'serial' && (d.origin || '').startsWith('resona://') && isCtl(d.device || {}));
 
   Menu.setApplicationMenu(null);
   if (SMOKE_UPDATE) {                       // test path: same calls the settings button makes
